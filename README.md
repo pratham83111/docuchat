@@ -148,6 +148,7 @@ Frontend (`frontend/.env.local`):
 
 - Text PDFs only. Scanned documents have no text layer and are not read.
 - Free-tier rate limits apply: besides the quotas above, the API limits each user to 10 uploads per hour and 10 questions per minute, and Groq's own free-tier limits apply on top.
+- Guest sessions are not limited per client. Anyone can create new guest sessions to get fresh quotas, and guests who stay inactive past the session lifetime leave their documents unreachable. Before the app is deployed publicly, add rate limiting on sign-in and an IP-based limit on the API, plus a cleanup job for old guests.
 - Only three sample papers are included.
 - The evaluation is 30 hand-written questions, so small differences between runs are noise.
 - Refusals are detected by phrase matching, so an unusual wording of "I don't know" can be missed.
