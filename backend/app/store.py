@@ -96,3 +96,14 @@ def keyword_search(query: str, doc_ids: list[str], limit: int) -> list[dict]:
 
 def _row(r) -> dict:
     return {"id": r[0], "doc_id": r[1], "doc_name": r[2], "page": r[3], "text": r[4]}
+
+
+def existing_document_ids() -> set[str]:
+    with pool().connection() as conn:
+        rows = conn.execute("SELECT id FROM documents").fetchall()
+    return {r[0] for r in rows}
+
+
+def delete_sample_document(doc_id: str) -> None:
+    with pool().connection() as conn:
+        conn.execute("DELETE FROM documents WHERE id = %s AND is_sample", (doc_id,))

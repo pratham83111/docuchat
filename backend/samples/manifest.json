@@ -1,0 +1,20 @@
+[
+  {
+    "id": "sample-attention",
+    "name": "Attention Is All You Need.pdf",
+    "url": "https://arxiv.org/pdf/1706.03762v7",
+    "sha256": "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697"
+  },
+  {
+    "id": "sample-rag",
+    "name": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks.pdf",
+    "url": "https://arxiv.org/pdf/2005.11401v4",
+    "sha256": "23e3249e9a1e75418d82efecab0ea8c4d033b89c93742f63208d47ce01f21233"
+  },
+  {
+    "id": "sample-bert",
+    "name": "BERT.pdf",
+    "url": "https://arxiv.org/pdf/1810.04805v2",
+    "sha256": "5692a5514787a8c6727b4ff3b726a3385798bc68e12138d1d4af83947e2acf6e"
+  }
+]
