@@ -1,3 +1,4 @@
+import html
 from collections.abc import Iterator
 
 from groq import Groq
@@ -16,7 +17,7 @@ SYSTEM_PROMPT = (
 
 def build_context(chunks: list[dict]) -> str:
     return "\n\n".join(
-        f'[{i}] <document source="{c["doc_name"]}" page="{c["page"]}">\n'
+        f'[{i}] <document source="{html.escape(str(c["doc_name"]), quote=True)}" page="{c["page"]}">\n'
         f'{c["text"].replace("</document", "</document_")}\n</document>'
         for i, c in enumerate(chunks, start=1)
     )
