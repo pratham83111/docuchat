@@ -1,0 +1,37 @@
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: docuchat
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d docuchat"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      # Postgres 18 images keep data under /var/lib/postgresql
+      - db-data:/var/lib/postgresql
+
+  backend:
+    build: ./backend
+    ports:
+      - "8000:7860"
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      # always use the compose database, even if backend/.env points elsewhere
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/docuchat
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:7860/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+volumes:
+  db-data:
