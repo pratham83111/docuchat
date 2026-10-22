@@ -36,7 +36,8 @@ export default function About() {
           </p>
           <p className="max-w-[44ch] text-sm text-ink-soft">
             Built with Next.js, FastAPI, Postgres with pgvector, fastembed and Groq. This demo accepts text
-            PDFs up to 10 MB and allows 5 uploads and 20 questions per hour for each visitor.
+            PDFs up to 10 MB. Guests can keep 3 documents and ask 20 questions a day; signing in raises
+            that to 20 documents and 100 questions a day.
           </p>
           {REPO_URL && (
             <p>
