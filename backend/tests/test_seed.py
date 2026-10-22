@@ -68,6 +68,7 @@ def _fake_store(monkeypatch, existing):
     from app import store
 
     calls = []
+    monkeypatch.setattr(store, "init_schema", lambda: None)
     monkeypatch.setattr(store, "existing_document_ids", lambda: set(existing))
     monkeypatch.setattr(store, "replace_sample_document", lambda *a: calls.append(a))
     monkeypatch.setattr(store, "delete_sample_document", lambda *a: calls.append(("delete", *a)))
@@ -116,3 +117,37 @@ def test_reset_with_failing_embed_touches_no_rows(tmp_path, monkeypatch):
         seed.main(["--reset", "--manifest", str(_manifest(tmp_path)),
                    "--downloads", str(tmp_path)])
     assert calls == []
+
+
+def test_main_initialises_schema_before_any_pool_use(tmp_path, monkeypatch):
+    from app import store
+    import scripts.seed_samples as seed
+
+    order = []
+    monkeypatch.setattr(store, "init_schema", lambda: order.append("init_schema"))
+    monkeypatch.setattr(store, "existing_document_ids",
+                        lambda: order.append("existing") or {"a"})
+    monkeypatch.setattr(store, "pool",
+                        lambda: order.append("pool") or type("P", (), {"close": lambda self: None})())
+    assert seed.main(["--manifest", str(_manifest(tmp_path)), "--downloads", str(tmp_path)]) == 0
+    assert order[0] == "init_schema"
+
+
+def test_pool_close_failure_does_not_mask_earlier_error(tmp_path, monkeypatch):
+    import scripts.seed_samples as seed
+
+    _fake_store(monkeypatch, {"a"})
+    from app import store
+
+    def bad_close(self):
+        raise RuntimeError("close failed")
+
+    monkeypatch.setattr(store, "pool", lambda: type("P", (), {"close": bad_close})())
+
+    def boom(*a, **k):
+        raise ValueError("download failed")
+
+    monkeypatch.setattr(seed, "download", boom)
+    with pytest.raises(ValueError, match="download failed"):
+        seed.main(["--reset", "--manifest", str(_manifest(tmp_path)),
+                   "--downloads", str(tmp_path)])

@@ -75,6 +75,10 @@ def main(argv: list[str] | None = None) -> int:
     from app.embed import embed_texts
     from app.ingest import chunk_pdf
 
+    # creates the pgvector extension and tables if missing (idempotent); must run before any
+    # pool use, because the pool registers the vector type on every new connection
+    store.init_schema()
+    error: BaseException | None = None
     try:
         docs = load_manifest(args.manifest)
         to_add, _ = plan_seed(docs, store.existing_document_ids(), args.reset)
@@ -93,8 +97,16 @@ def main(argv: list[str] | None = None) -> int:
         for doc, rows in prepared:
             store.replace_sample_document(doc.id, doc.name, rows)
             print(f"{doc.name}: {len(rows)} chunks")
+    except BaseException as exc:
+        error = exc
+        raise
     finally:
-        store.pool().close()
+        try:
+            store.pool().close()
+        except Exception:
+            # a failure while closing must not hide the error that got us here
+            if error is None:
+                raise
     return 0
 
 
