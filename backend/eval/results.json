@@ -1,0 +1,18 @@
+{
+  "n_questions": 30,
+  "retrieval": {
+    "k": 5,
+    "hit_rate": 0.9,
+    "mrr": 0.6755555555555556
+  },
+  "answers": {
+    "faithfulness": 0.9642857142857143,
+    "relevance": 0.8666666666666667,
+    "refusal_rate": 0.06666666666666667,
+    "n_judged": 28,
+    "n_judge_failures": 0
+  },
+  "answer_model": "openai/gpt-oss-120b",
+  "judge_model": "qwen/qwen3.8-27b",
+  "generated_at": "2026-10-22T07:35:12+00:00"
+}
