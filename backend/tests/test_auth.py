@@ -48,7 +48,7 @@ def test_valid_token_returns_user():
 
 def test_expired_token_rejected():
     with pytest.raises(AuthError):
-        verify_token(make_token(exp=int(time.time()) - 10))
+        verify_token(make_token(exp=int(time.time()) - 120))
 
 
 def test_wrong_audience_rejected():
@@ -93,3 +93,17 @@ def test_missing_or_malformed_header_returns_401():
         assert r.headers["WWW-Authenticate"] == "Bearer"
     ok = client.get("/me", headers={"Authorization": f"Bearer {make_token()}"})
     assert ok.status_code == 200 and ok.json() == {"id": "u1"}
+
+
+def test_token_issued_slightly_in_the_future_is_accepted():
+    now = int(time.time())
+    token = make_token(iat=now + 10, nbf=now + 10, exp=now + 900)
+    assert verify_token(token) == AuthUser("u1", True)
+
+
+def test_token_issued_far_in_the_future_is_rejected():
+    now = int(time.time())
+    with pytest.raises(AuthError):
+        verify_token(make_token(iat=now + 120, exp=now + 900))
+    with pytest.raises(AuthError):
+        verify_token(make_token(nbf=now + 120, exp=now + 900))

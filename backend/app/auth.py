@@ -31,6 +31,7 @@ def verify_token(token: str) -> AuthUser:
             algorithms=["EdDSA"],
             audience=settings.auth_audience,
             issuer=settings.auth_issuer,
+            leeway=30,  # tolerate small clock differences between frontend and backend
             options={"require": ["exp", "sub", "iss", "aud"]},
         )
     except jwt.PyJWTError as exc:
