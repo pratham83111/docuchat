@@ -60,14 +60,27 @@ Then open http://localhost:3000. The results page is at `/eval`.
 
 ### Run with Docker
 
-With Docker installed, this starts Postgres with pgvector and the API (on http://localhost:8000) in one command. Values from `backend/.env` are used if the file exists, except `DATABASE_URL`, which always points at the compose database:
+With Docker installed, this starts Postgres with pgvector (published on port 5433) and the API (on http://localhost:8000) in one command. Values from `backend/.env` are used if the file exists, except `DATABASE_URL` and the `AUTH_*` settings, which compose sets itself. The frontend still runs on the host, so the container fetches its public keys from `host.docker.internal:3000`.
 
-```
-docker compose up --build
-docker compose exec backend python -m scripts.seed_samples
-```
+1. Start the stack and load the sample papers:
 
-Then run the frontend as above.
+   ```
+   docker compose up --build
+   docker compose exec backend python -m scripts.seed_samples
+   ```
+
+2. In `frontend/`, copy `.env.example` to `.env.local` and set:
+
+   ```
+   DATABASE_URL=postgresql://postgres:postgres@localhost:5433/docuchat
+   NEXT_PUBLIC_API_URL=http://localhost:8000
+   BETTER_AUTH_URL=http://localhost:3000
+   BETTER_AUTH_SECRET=<random string of at least 32 characters>
+   ```
+
+   The frontend must use the compose database (port 5433), not another one, so users and documents live together.
+
+3. Run `npm install` and `npm run dev`, then open http://localhost:3000.
 
 ### Database migrations
 
@@ -148,6 +161,7 @@ Frontend (`frontend/.env.local`):
 
 - Text PDFs only. Scanned documents have no text layer and are not read.
 - Free-tier rate limits apply: besides the quotas above, the API limits each user to 10 uploads per hour and 10 questions per minute, and Groq's own free-tier limits apply on top.
+- Guest sessions are not limited per client. Anyone can create new guest sessions to get fresh quotas, and guests who stay inactive past the session lifetime leave their documents unreachable. Before the app is deployed publicly, add rate limiting on sign-in and an IP-based limit on the API, plus a cleanup job for old guests.
 - Only three sample papers are included.
 - The evaluation is 30 hand-written questions, so small differences between runs are noise.
 - Refusals are detected by phrase matching, so an unusual wording of "I don't know" can be missed.
