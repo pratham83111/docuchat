@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     database_url: str = ""
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-120b"
+    judge_model: str = "qwen/qwen3.8-27b"
     allowed_origins: str = "http://localhost:3000"
     max_upload_mb: int = 10
     embed_model: str = "BAAI/bge-small-en-v1.5"
