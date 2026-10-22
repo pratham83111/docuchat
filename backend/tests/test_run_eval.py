@@ -127,3 +127,72 @@ def test_write_results_replaces_file_atomically(tmp_path):
     assert json.loads(path.read_text(encoding="utf-8")) == {"new": 1}
     assert list(tmp_path.glob("*.tmp")) == []
     assert [p.name for p in tmp_path.iterdir()] == ["results.json"]
+
+
+def test_run_returns_per_question_details():
+    questions = make_questions(3)
+
+    def answer_fn(question, chunks):
+        return REFUSAL if question == "question 1" else GOOD
+
+    def judge_fn(q, answer, chunks):
+        return None if q.id == "q2" else Verdict(True, False)
+
+    result = run(questions, retrieve_fn=retrieve_by_index({0: [2, 1], 1: [3], 2: [1]}),
+                 answer_fn=answer_fn, judge_fn=judge_fn, k=2, max_judge_failure_rate=0.5)
+    assert result["details"] == [
+        {"id": "q0", "doc_id": "d", "rr": 0.5,
+         "retrieved": [{"doc_id": "d", "page": 2}, {"doc_id": "d", "page": 1}],
+         "answer": GOOD, "refusal": False,
+         "verdict": {"faithful": True, "relevant": False}},
+        {"id": "q1", "doc_id": "d", "rr": 0.0, "retrieved": [{"doc_id": "d", "page": 3}],
+         "answer": REFUSAL, "refusal": True, "verdict": None},
+        {"id": "q2", "doc_id": "d", "rr": 1.0, "retrieved": [{"doc_id": "d", "page": 1}],
+         "answer": GOOD, "refusal": False, "verdict": None},
+    ]
+
+
+def test_run_and_write_writes_details_next_to_results(tmp_path):
+    path = tmp_path / "results.json"
+    result = run_and_write(path, metadata={"answer_model": "m"}, questions=make_questions(2),
+                           retrieve_fn=lambda q: [chunk(1)], answer_fn=answer_good,
+                           judge_fn=judge_ok, k=1)
+    written = json.loads(path.read_text(encoding="utf-8"))
+    assert "details" not in written
+    assert "details" not in result
+    details = json.loads((tmp_path / "results.details.json").read_text(encoding="utf-8"))
+    assert [d["id"] for d in details["questions"]] == ["q0", "q1"]
+    assert details["answer_model"] == "m"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["results.details.json", "results.json"]
+
+
+def test_failed_run_leaves_results_and_details_untouched(tmp_path):
+    path = tmp_path / "results.json"
+    details_path = tmp_path / "results.details.json"
+    path.write_text('{"old": true}', encoding="utf-8")
+    details_path.write_text('{"old details": true}', encoding="utf-8")
+    with pytest.raises(RuntimeError):
+        run_and_write(path, metadata={}, questions=make_questions(3),
+                      retrieve_fn=lambda q: [chunk(1)], answer_fn=answer_good,
+                      judge_fn=lambda q, a, c: None, k=1)
+    assert path.read_text(encoding="utf-8") == '{"old": true}'
+    assert details_path.read_text(encoding="utf-8") == '{"old details": true}'
+    assert list(tmp_path.glob("*.tmp")) == []
+
+
+def test_smoke_run_never_touches_real_files(tmp_path, monkeypatch):
+    import eval.run_eval as run_eval
+
+    real = tmp_path / "results.json"
+    real_details = tmp_path / "results.details.json"
+    real.write_text('{"real": true}', encoding="utf-8")
+    real_details.write_text('{"real details": true}', encoding="utf-8")
+    monkeypatch.setattr(run_eval, "RESULTS_PATH", real)
+    monkeypatch.setattr(run_eval, "SMOKE_PATH", tmp_path / "results.smoke.json")
+    assert run_eval.details_path_for(run_eval.SMOKE_PATH) == tmp_path / "results.smoke.details.json"
+    assert run_eval.details_path_for(run_eval.RESULTS_PATH) == real_details
+    run_and_write(run_eval.SMOKE_PATH, metadata={}, questions=make_questions(1),
+                  retrieve_fn=lambda q: [chunk(1)], answer_fn=answer_good, judge_fn=judge_ok, k=1)
+    assert real.read_text(encoding="utf-8") == '{"real": true}'
+    assert real_details.read_text(encoding="utf-8") == '{"real details": true}'
+    assert (tmp_path / "results.smoke.details.json").exists()

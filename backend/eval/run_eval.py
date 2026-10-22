@@ -1,7 +1,9 @@
 """Run the retrieval and answer-quality evaluation and write eval/results.json.
 
 Run from the backend directory: python -m eval.run_eval [--limit N]
---limit N is a smoke run: it writes eval/results.smoke.json and never results.json.
+Per-question details go to eval/results.details.json, written together with results.json.
+--limit N is a smoke run: it writes eval/results.smoke.json (and its details file) and never
+results.json.
 """
 import argparse
 import json
@@ -35,13 +37,16 @@ def run(
     progress: Callable[[str], None] | None = None,
 ) -> dict:
     rrs: list[float] = []
+    details: list[dict] = []
     n_refusals = n_judged = n_failures = n_faithful = n_relevant = 0
     for i, q in enumerate(questions, start=1):
         chunks = retrieve_fn(q.question)
         rr = reciprocal_rank(chunks, q.doc_id, q.gold_pages)
         rrs.append(rr)
         answer = answer_fn(q.question, chunks)
-        if is_refusal(answer):
+        verdict = None
+        refusal = is_refusal(answer)
+        if refusal:
             n_refusals += 1
             outcome = "refusal"
         else:
@@ -54,6 +59,16 @@ def run(
                 n_faithful += verdict.faithful
                 n_relevant += verdict.relevant
                 outcome = f"faithful={verdict.faithful} relevant={verdict.relevant}"
+        details.append({
+            "id": q.id,
+            "doc_id": q.doc_id,
+            "rr": rr,
+            "retrieved": [{"doc_id": c["doc_id"], "page": c["page"]} for c in chunks],
+            "answer": answer,
+            "refusal": refusal,
+            "verdict": None if verdict is None
+            else {"faithful": verdict.faithful, "relevant": verdict.relevant},
+        })
         if progress:
             progress(f"[{i}/{len(questions)}] {q.id} rr={rr:.2f} {outcome}")
 
@@ -75,26 +90,52 @@ def run(
             "n_judged": n_judged,
             "n_judge_failures": n_failures,
         },
+        "details": details,
     }
 
 
-def write_results(path: Path, results: dict) -> None:
+def details_path_for(path: Path) -> Path:
+    """results.json -> results.details.json; results.smoke.json -> results.smoke.details.json."""
     path = Path(path)
+    return path.with_name(f"{path.stem}.details{path.suffix}")
+
+
+def _write_temp(path: Path, data: dict) -> str:
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(results, f, indent=2)
+            json.dump(data, f, indent=2)
             f.write("\n")
-        os.replace(tmp, path)
     except BaseException:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
+        os.unlink(tmp)
         raise
+    return tmp
+
+
+def write_results(path: Path, results: dict, details: dict | None = None) -> None:
+    """Write results (and details, if given) to temp files, then replace the targets."""
+    path = Path(path)
+    pending = [(path, results)]
+    if details is not None:
+        pending.insert(0, (details_path_for(path), details))
+    temps: list[tuple[str, Path]] = []
+    try:
+        for target, data in pending:
+            temps.append((_write_temp(target, data), target))
+        for tmp, target in temps:
+            os.replace(tmp, target)
+    finally:
+        for tmp, _ in temps:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
 
 
 def run_and_write(path: Path, *, metadata: dict, **run_kwargs) -> dict:
-    results = {**run(**run_kwargs), **metadata}
-    write_results(path, results)
+    """Run, then write results (without details) and the details file, only after success."""
+    outcome = run(**run_kwargs)
+    details = {**metadata, "questions": outcome.pop("details")}
+    results = {**outcome, **metadata}
+    write_results(path, results, details)
     return results
 
 
@@ -138,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
         if store._pool is not None:
             store._pool.close()
     print(json.dumps(results, indent=2))
-    print(f"Wrote {out_path}")
+    print(f"Wrote {out_path} and {details_path_for(out_path)}")
     return 0
 
 
