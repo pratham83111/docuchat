@@ -45,3 +45,13 @@ def test_judge_returns_none_after_two_garbage():
     client, calls = _fake_client(["garbage", "more garbage"])
     assert judge_answer("q", "ref", "ans", [], client=client) is None
     assert len(calls) == 2
+
+
+def test_judge_call_uses_judge_model_at_temperature_zero():
+    from app.config import settings
+
+    client, calls = _fake_client(['{"faithful": true, "relevant": true}'])
+    judge_answer("q", "ref", "ans", [], client=client)
+    assert calls[0]["model"] == settings.judge_model
+    assert calls[0]["temperature"] == 0
+    assert calls[0]["max_tokens"] == 2048
