@@ -19,8 +19,8 @@ Backend (from `backend/`). Create a virtual environment and install the dependen
 
 ```
 python -m venv .venv
-./.venv/Scripts/python -m pip install -r requirements.txt     # Windows
-.venv/bin/python -m pip install -r requirements.txt           # macOS / Linux
+./.venv/Scripts/python -m pip install -r requirements-dev.txt     # Windows
+.venv/bin/python -m pip install -r requirements-dev.txt           # macOS / Linux
 cp .env.example .env        # then fill in the values
 ```
 
@@ -53,6 +53,29 @@ npm run dev
 ```
 
 Then open http://localhost:3000. The results page is at `/eval`.
+
+`requirements-dev.txt` adds the test tools on top of `requirements.txt`; the Docker image installs only `requirements.txt`. Run the backend tests with `./.venv/Scripts/python -m pytest`. Database tests run only when `TEST_DATABASE_URL` points at a throwaway Postgres with pgvector; they wipe that database's `public` schema and refuse to run against `DATABASE_URL`.
+
+### Run with Docker
+
+With Docker installed, this starts Postgres with pgvector and the API (on http://localhost:8000) in one command. Values from `backend/.env` are used if the file exists, except `DATABASE_URL`, which always points at the compose database:
+
+```
+docker compose up --build
+docker compose exec backend python -m scripts.seed_samples
+```
+
+Then run the frontend as above.
+
+### Database migrations
+
+The schema lives in numbered SQL files in `backend/app/migrations/` (`0001_initial.sql`, `0002_...`). The API applies any pending ones on startup, and you can apply them yourself with:
+
+```
+./.venv/Scripts/python -m app.migrate
+```
+
+Each file runs once and is recorded with a checksum in the `schema_migrations` table. Never edit a file that has been applied; add a new `NNNN_description.sql` instead.
 
 ### Environment variables
 

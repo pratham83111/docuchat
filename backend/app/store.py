@@ -1,28 +1,8 @@
-import psycopg
 from pgvector.psycopg import register_vector
 from psycopg_pool import ConnectionPool
 
+from . import migrate
 from .config import settings
-
-SCHEMA = """
-CREATE EXTENSION IF NOT EXISTS vector;
-CREATE TABLE IF NOT EXISTS documents (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    is_sample BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE TABLE IF NOT EXISTS chunks (
-    id BIGSERIAL PRIMARY KEY,
-    doc_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
-    page INT NOT NULL,
-    text TEXT NOT NULL,
-    embedding vector(384) NOT NULL,
-    tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', text)) STORED
-);
-CREATE INDEX IF NOT EXISTS chunks_doc_idx ON chunks(doc_id);
-CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING gin(tsv);
-"""
 
 _pool: ConnectionPool | None = None
 
@@ -44,8 +24,7 @@ def pool() -> ConnectionPool:
 
 def init_schema() -> None:
     # vector type must exist before register_vector runs on new connections
-    with psycopg.connect(settings.database_url, autocommit=True) as conn:
-        conn.execute(SCHEMA)
+    migrate.apply_migrations(settings.database_url)
 
 
 def add_document(doc_id: str, name: str, chunks: list[tuple[int, str, list[float]]],
@@ -72,6 +51,10 @@ def list_documents() -> list[dict]:
 
 def vector_search(embedding: list[float], doc_ids: list[str], limit: int) -> list[dict]:
     with pool().connection() as conn:
+        # Keep scanning the HNSW index until enough rows pass the doc_id filter (pgvector >= 0.8),
+        # otherwise a small document in a large table can come back short. SET LOCAL scopes it to
+        # this transaction, which is the only scope a transaction-mode pooler (Neon) preserves.
+        conn.execute("SET LOCAL hnsw.iterative_scan = strict_order")
         rows = conn.execute(
             """SELECT c.id, c.doc_id, d.name, c.page, c.text
                FROM chunks c JOIN documents d ON d.id = c.doc_id
