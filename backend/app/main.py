@@ -1,26 +1,35 @@
 import json
 import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
 from . import store
+from .auth import AuthUser, current_user
 from .config import settings
 from .embed import embed_texts
 from .generate import stream_answer
 from .ingest import chunk_pdf
+from .quotas import documents_message, limits_for, questions_message
 from .retrieve import retrieve
 
 EVAL_RESULTS = Path(__file__).resolve().parent.parent / "eval" / "results.json"
 
-limiter = Limiter(key_func=get_remote_address)
+
+def rate_limit_key(request: Request) -> str:
+    # current_user stores the caller's id; unauthenticated routes fall back to the client address
+    return getattr(request.state, "user_id", None) or get_remote_address(request)
+
+
+limiter = Limiter(key_func=rate_limit_key)
 
 
 @asynccontextmanager
@@ -51,13 +60,17 @@ def health():
 
 
 @app.get("/docs-list")
-def docs_list():
-    return store.list_documents()
+def docs_list(user: AuthUser = Depends(current_user)):
+    return store.list_documents(user.id)
 
 
 @app.post("/upload")
-@limiter.limit("5/hour")
-async def upload(request: Request, file: UploadFile = File(...)):
+@limiter.limit("10/hour")
+async def upload(request: Request, file: UploadFile = File(...),
+                 user: AuthUser = Depends(current_user)):
+    max_documents = limits_for(user).max_documents
+    if store.count_owned_documents(user.id) >= max_documents:
+        return _quota_error("quota_documents", documents_message(user, max_documents), max_documents)
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(400, "Only PDF files are supported")
     data = await file.read()
@@ -72,14 +85,22 @@ async def upload(request: Request, file: UploadFile = File(...)):
     embeddings = embed_texts([c.text for c in chunks])
     doc_id = uuid.uuid4().hex[:12]
     store.add_document(
-        doc_id, file.filename, [(c.page, c.text, e) for c, e in zip(chunks, embeddings)]
+        doc_id, file.filename, [(c.page, c.text, e) for c, e in zip(chunks, embeddings)],
+        owner_id=user.id,
     )
     return {"id": doc_id, "name": file.filename, "chunks": len(chunks)}
 
 
 @app.post("/chat")
-@limiter.limit("20/hour")
-def chat(request: Request, body: ChatRequest):
+@limiter.limit("10/minute")
+def chat(request: Request, body: ChatRequest, user: AuthUser = Depends(current_user)):
+    # check access before counting, so a rejected request does not use up the quota
+    if store.visible_document_ids(user.id, body.doc_ids) != set(body.doc_ids):
+        raise HTTPException(404, "Document not found")
+    daily_questions = limits_for(user).daily_questions
+    if store.record_question(user.id, datetime.now(timezone.utc).date()) > daily_questions:
+        return _quota_error(
+            "quota_questions", questions_message(user, daily_questions), daily_questions)
     sources = retrieve(body.question, body.doc_ids)
 
     def events():
@@ -102,6 +123,10 @@ def eval_results():
     if not EVAL_RESULTS.exists():
         raise HTTPException(404, "No eval results yet")
     return json.loads(EVAL_RESULTS.read_text(encoding="utf-8"))
+
+
+def _quota_error(code: str, detail: str, limit: int) -> JSONResponse:
+    return JSONResponse(status_code=429, content={"detail": detail, "code": code, "limit": limit})
 
 
 def _sse(event: str, data) -> str:

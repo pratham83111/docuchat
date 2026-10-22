@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     auth_jwks_url: str = "http://localhost:3000/api/auth/jwks"
     auth_issuer: str = "http://localhost:3000"
     auth_audience: str = "http://localhost:3000"
+    # quotas per user id; days are UTC
+    guest_max_documents: int = 3
+    guest_daily_questions: int = 20
+    user_max_documents: int = 20
+    user_daily_questions: int = 100
 
 
 settings = Settings()
