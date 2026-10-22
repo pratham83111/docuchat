@@ -1,3 +1,5 @@
+import { tokenCache } from "./auth-client";
+
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export type Doc = { id: string; name: string; is_sample: boolean };
@@ -18,17 +20,34 @@ export type EvalResults = {
   generated_at: string;
 };
 
+// A string detail is shown as is, including the quota sentences on a 429. A 429 without one
+// comes from the burst limiter.
 async function errorMessage(res: Response): Promise<string> {
-  if (res.status === 429) return "Rate limit reached. Please try again later.";
   try {
     const body = await res.json();
-    if (typeof body.detail === "string") return body.detail;
+    if (typeof body?.detail === "string") return body.detail;
   } catch {}
+  if (res.status === 429) return "Rate limit reached. Please try again later.";
   return `Request failed (${res.status})`;
 }
 
+async function authorizedFetch(path: string, init: RequestInit | undefined): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  headers.set("Authorization", `Bearer ${await tokenCache.get()}`);
+  return fetch(`${API_URL}${path}`, { ...init, headers });
+}
+
+// Sends the session's bearer token. A 401 usually means the cached token went stale (for
+// example after signing in), so it clears the cache and retries once with a fresh token.
+export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  const res = await authorizedFetch(path, init);
+  if (res.status !== 401) return res;
+  tokenCache.clear();
+  return authorizedFetch(path, init);
+}
+
 export async function listDocs(): Promise<Doc[]> {
-  const res = await fetch(`${API_URL}/docs-list`);
+  const res = await apiFetch("/docs-list");
   if (!res.ok) throw new Error(await errorMessage(res));
   return res.json();
 }
@@ -36,7 +55,7 @@ export async function listDocs(): Promise<Doc[]> {
 export async function uploadDoc(file: File): Promise<{ id: string; name: string; chunks: number }> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${API_URL}/upload`, { method: "POST", body: form });
+  const res = await apiFetch("/upload", { method: "POST", body: form });
   if (!res.ok) throw new Error(await errorMessage(res));
   return res.json();
 }
@@ -60,7 +79,7 @@ export async function streamChat(
   { onSources, onToken }: ChatHandlers,
   signal?: AbortSignal,
 ): Promise<void> {
-  const res = await fetch(`${API_URL}/chat`, {
+  const res = await apiFetch("/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, doc_ids: docIds }),

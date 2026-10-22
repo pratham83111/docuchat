@@ -1,0 +1,83 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const tokenCache = vi.hoisted(() => ({ get: vi.fn<() => Promise<string>>(), clear: vi.fn() }));
+vi.mock("./auth-client", () => ({ tokenCache }));
+
+import { apiFetch, listDocs } from "./api";
+
+const fetchMock = vi.fn<typeof fetch>();
+
+function authHeader(call: number): string | null {
+  const init = fetchMock.mock.calls[call][1];
+  return new Headers(init?.headers).get("Authorization");
+}
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  fetchMock.mockReset();
+  tokenCache.get.mockReset();
+  tokenCache.clear.mockReset();
+});
+
+describe("apiFetch", () => {
+  it("sends the bearer token", async () => {
+    tokenCache.get.mockResolvedValue("token-1");
+    fetchMock.mockResolvedValue(new Response("[]", { status: 200 }));
+
+    const res = await apiFetch("/docs-list");
+
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/docs-list$/);
+    expect(authHeader(0)).toBe("Bearer token-1");
+  });
+
+  it("retries once with a fresh token after a 401", async () => {
+    tokenCache.get.mockResolvedValueOnce("stale").mockResolvedValueOnce("fresh");
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response("[]", { status: 200 }));
+
+    const res = await apiFetch("/docs-list", { headers: { "Content-Type": "application/json" } });
+
+    expect(res.status).toBe(200);
+    expect(tokenCache.clear).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(authHeader(0)).toBe("Bearer stale");
+    expect(authHeader(1)).toBe("Bearer fresh");
+    expect(new Headers(fetchMock.mock.calls[1][1]?.headers).get("Content-Type")).toBe(
+      "application/json",
+    );
+  });
+
+  it("does not retry a second time", async () => {
+    tokenCache.get.mockResolvedValue("token");
+    fetchMock.mockImplementation(async () => new Response(null, { status: 401 }));
+
+    const res = await apiFetch("/docs-list");
+
+    expect(res.status).toBe(401);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("error messages", () => {
+  it("shows the quota sentence from a 429 body", async () => {
+    tokenCache.get.mockResolvedValue("token");
+    const body = { detail: "You have reached the limit of 3 documents.", code: "quota_documents", limit: 3 };
+    fetchMock.mockResolvedValue(Response.json(body, { status: 429 }));
+
+    await expect(listDocs()).rejects.toThrow("You have reached the limit of 3 documents.");
+  });
+
+  it("falls back to the generic sentence for a 429 without a detail", async () => {
+    tokenCache.get.mockResolvedValue("token");
+    fetchMock.mockResolvedValue(Response.json({ error: "Rate limit exceeded: 10 per 1 minute" }, { status: 429 }));
+
+    await expect(listDocs()).rejects.toThrow("Rate limit reached. Please try again later.");
+  });
+});
