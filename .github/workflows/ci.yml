@@ -60,7 +60,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npx tsc --noEmit
+      # route types such as LayoutProps only exist after next typegen (or a build)
+      - run: npm run typecheck
       - run: npm run lint
       - run: npm run build
 
