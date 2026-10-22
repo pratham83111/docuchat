@@ -4,7 +4,7 @@ import pytest
 
 from eval.judge import Verdict
 from eval.questions import Question
-from eval.run_eval import run, run_and_write, write_results
+from eval.run_eval import run, run_and_write, run_retrieval, write_results
 
 GOOD = "The answer is stated in the paper [1]."
 REFUSAL = "I could not find that in the documents."
@@ -44,6 +44,36 @@ def test_run_computes_metrics():
     assert result["retrieval"]["k"] == 2
     assert result["retrieval"]["hit_rate"] == pytest.approx(2 / 3)
     assert result["retrieval"]["mrr"] == pytest.approx(0.5)
+
+
+def test_run_retrieval_computes_metrics():
+    retrieve_fn = retrieve_by_index({0: [1, 2], 1: [2, 1], 2: [3, 4]})
+    result = run_retrieval(make_questions(3), retrieve_fn=retrieve_fn, k=2)
+    assert result == {
+        "n_questions": 3,
+        "retrieval": {"k": 2, "hit_rate": pytest.approx(2 / 3), "mrr": pytest.approx(0.5)},
+    }
+
+
+def test_retrieval_only_writes_nothing(tmp_path, monkeypatch, capsys):
+    from app import generate, retrieve
+    from eval import run_eval
+
+    monkeypatch.setattr(run_eval, "RESULTS_PATH", tmp_path / "results.json")
+    monkeypatch.setattr(run_eval, "SMOKE_PATH", tmp_path / "results.smoke.json")
+    monkeypatch.setattr(retrieve, "retrieve", lambda query, doc_ids, top_k: [])
+
+    def no_llm(*args, **kwargs):
+        raise AssertionError("retrieval-only mode must not call the LLM")
+
+    monkeypatch.setattr(generate, "answer", no_llm)
+
+    assert run_eval.main(["--retrieval-only"]) == 0
+
+    assert list(tmp_path.iterdir()) == []
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["n_questions"] == 30
+    assert printed["retrieval"]["hit_rate"] == 0.0
 
 
 def test_refusal_excluded_from_faithfulness_and_not_relevant():

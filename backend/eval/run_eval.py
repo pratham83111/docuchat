@@ -94,6 +94,13 @@ def run(
     }
 
 
+def run_retrieval(questions: list[Question], *, retrieve_fn: Callable[[str], list[dict]],
+                  k: int) -> dict:
+    """Score retrieval only: no answers, no judge, no LLM calls."""
+    rrs = [reciprocal_rank(retrieve_fn(q.question), q.doc_id, q.gold_pages) for q in questions]
+    return {"n_questions": len(questions), "retrieval": summarize_retrieval(rrs, k)}
+
+
 def details_path_for(path: Path) -> Path:
     """results.json -> results.details.json; results.smoke.json -> results.smoke.details.json."""
     path = Path(path)
@@ -143,6 +150,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the DocuChat evaluation.")
     parser.add_argument("--limit", type=int, default=None,
                         help="run only the first N questions; writes results.smoke.json")
+    parser.add_argument("--retrieval-only", action="store_true",
+                        help="score retrieval only (no LLM calls); prints metrics, writes nothing")
     args = parser.parse_args(argv)
 
     from app import generate, retrieve, store
@@ -153,6 +162,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.limit is not None:
         questions = questions[: args.limit]
     doc_ids = [d.id for d in load_manifest(MANIFEST_PATH)]
+
+    def retrieve_fn(query: str) -> list[dict]:
+        return retrieve.retrieve(query, doc_ids, settings.top_k)
+
+    if args.retrieval_only:
+        try:
+            results = run_retrieval(questions, retrieve_fn=retrieve_fn, k=settings.top_k)
+        finally:
+            if store._pool is not None:
+                store._pool.close()
+        print(json.dumps(results, indent=2))
+        return 0
+
     out_path = SMOKE_PATH if args.limit is not None else RESULTS_PATH
     metadata = {
         "answer_model": settings.groq_model,
@@ -164,7 +186,7 @@ def main(argv: list[str] | None = None) -> int:
             out_path,
             metadata=metadata,
             questions=questions,
-            retrieve_fn=lambda query: retrieve.retrieve(query, doc_ids, settings.top_k),
+            retrieve_fn=retrieve_fn,
             answer_fn=lambda question, chunks: with_retry(
                 lambda: generate.answer(question, chunks)),
             judge_fn=lambda q, answer, chunks: judge_answer(

@@ -1,3 +1,4 @@
+import psycopg
 from pgvector.psycopg import register_vector
 from psycopg_pool import ConnectionPool
 
@@ -7,6 +8,14 @@ from .config import settings
 _pool: ConnectionPool | None = None
 
 
+def _configure_connection(conn: psycopg.Connection) -> None:
+    register_vector(conn)
+    # Keep scanning the HNSW index until enough rows pass the doc_id filter (pgvector >= 0.8);
+    # without this, filtered searches on a small document can return too few rows.
+    conn.execute("SET hnsw.iterative_scan = strict_order")
+    conn.commit()  # the pool rejects connections left inside a transaction
+
+
 def pool() -> ConnectionPool:
     global _pool
     if _pool is None:
@@ -14,7 +23,7 @@ def pool() -> ConnectionPool:
             settings.database_url,
             min_size=1,
             max_size=5,
-            configure=register_vector,
+            configure=_configure_connection,
             # serverless Postgres suspends idle databases; drop dead connections instead of failing
             check=ConnectionPool.check_connection,
             open=True,
