@@ -13,7 +13,8 @@ function Row({
 }: {
   title: string;
   value: string;
-  fill: number;
+  // omit for measures where higher is worse, so the value is not drawn as a score bar
+  fill?: number;
   children: React.ReactNode;
 }) {
   return (
@@ -26,16 +27,18 @@ function Row({
       </div>
       <div className="self-center">
         <p className="mb-2 font-serif text-3xl font-semibold tabular-nums">{value}</p>
-        <div
-          className="h-2 rounded-full bg-rule/60"
-          role="meter"
-          aria-label={title}
-          aria-valuemin={0}
-          aria-valuemax={1}
-          aria-valuenow={fill}
-        >
-          <div className="h-full rounded-full bg-highlighter" style={{ width: `${Math.min(fill, 1) * 100}%` }} />
-        </div>
+        {fill !== undefined && (
+          <div
+            className="h-2 rounded-full bg-rule/60"
+            role="meter"
+            aria-label={title}
+            aria-valuemin={0}
+            aria-valuemax={1}
+            aria-valuenow={fill}
+          >
+            <div className="h-full rounded-full bg-highlighter" style={{ width: `${Math.min(fill, 1) * 100}%` }} />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -94,7 +97,7 @@ export default function EvalPage() {
               value={pct(results.answers.faithfulness)}
               fill={results.answers.faithfulness}
             >
-              Share of answers whose claims are supported by the passages they cite.
+              Share of answers whose claims are supported by the passages the model was given.
             </Row>
             <Row
               title="Answers that address the question"
@@ -107,7 +110,6 @@ export default function EvalPage() {
               <Row
                 title="Questions left unanswered"
                 value={pct(results.answers.refusal_rate)}
-                fill={results.answers.refusal_rate}
               >
                 Share of questions where the model said the documents did not contain the answer. Counted as
                 not relevant and left out of the faithfulness score.
