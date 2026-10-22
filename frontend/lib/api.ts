@@ -6,7 +6,15 @@ export type Source = { n: number; doc_name: string; page: number; text: string }
 export type EvalResults = {
   n_questions: number;
   retrieval: { k: number; hit_rate: number; mrr: number };
-  answers: { faithfulness: number; relevance: number };
+  answers: {
+    faithfulness: number;
+    relevance: number;
+    refusal_rate?: number;
+    n_judged?: number;
+    n_judge_failures?: number;
+  };
+  answer_model?: string;
+  judge_model?: string;
   generated_at: string;
 };
 

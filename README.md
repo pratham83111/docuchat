@@ -1,0 +1,88 @@
+# DocuChat
+
+DocuChat lets you upload PDFs and ask questions about them. Every answer cites the passages it came from, and each citation opens the passage it points to. The repo also includes an evaluation harness, so the quality of the answers is measured instead of assumed.
+
+The backend is FastAPI with Postgres and pgvector. The frontend is Next.js. Nothing is deployed yet; this README covers running it locally.
+
+## How it works
+
+1. **Read and split.** Each PDF is read page by page and cut into overlapping passages. Every passage remembers the page it came from.
+2. **Turn passages into vectors.** A small embedding model (bge-small) converts each passage into numbers that capture its meaning. They are stored in Postgres with pgvector.
+3. **Search two ways.** A question is matched by meaning and by exact keywords. The two ranked lists are merged with reciprocal rank fusion, so a passage that scores well on both rises to the top.
+4. **Answer with citations.** The best passages go to an open model (gpt-oss-120b on Groq), which has to cite them by number.
+
+## Run it locally
+
+You need Python, Node.js, a Postgres database with the pgvector extension, and a Groq API key.
+
+Backend (from `backend/`):
+
+```
+cp .env.example .env        # then fill in the values
+./.venv/Scripts/python -m uvicorn app.main:app --port 8000 --reload
+```
+
+Load the three sample papers:
+
+```
+./.venv/Scripts/python -m scripts.seed_samples
+```
+
+Run the evaluation (writes `backend/eval/results.json`):
+
+```
+./.venv/Scripts/python -m eval.run_eval
+```
+
+Frontend (from `frontend/`):
+
+```
+cp .env.example .env.local
+npm install
+npm run dev
+```
+
+Then open http://localhost:3000. The results page is at `/eval`.
+
+### Environment variables
+
+Backend (`backend/.env`, never commit it):
+
+| Name | What it does |
+| --- | --- |
+| `DATABASE_URL` | Postgres connection string. The database needs pgvector. |
+| `GROQ_API_KEY` | Key used to call the answer model and the judge model on Groq. |
+| `GROQ_MODEL` | Model that writes the answers. |
+| `JUDGE_MODEL` | Model that grades the answers in the evaluation. |
+| `ALLOWED_ORIGINS` | Origins the API accepts requests from (CORS). |
+| `MAX_UPLOAD_MB` | Largest PDF the upload endpoint accepts. |
+
+Frontend (`frontend/.env.local`):
+
+| Name | What it does |
+| --- | --- |
+| `NEXT_PUBLIC_API_URL` | Where the backend is running. |
+| `NEXT_PUBLIC_REPO_URL` | Optional. Shows a "View the source" link in the footer when set. |
+
+## Evaluation results
+
+30 hand-written questions about the sample papers, run on 2026-10-22. Answers were written by `openai/gpt-oss-120b` and judged by `qwen/qwen3.8-27b`.
+
+| Measure | Result |
+| --- | --- |
+| Right page in the top 5 (hit rate) | 0.9 (90.0%) |
+| Right page ranked early (mean reciprocal rank) | 0.676 |
+| Answers backed by the sources (faithfulness) | 0.964 (96.4%) |
+| Answers that address the question (relevance) | 0.867 (86.7%) |
+| Questions left unanswered (refusal rate) | 0.067 (6.7%) |
+
+28 of the 30 answers were judged; the other 2 were refusals. There were 0 judge failures. Retrieval is scored against the page that holds the answer. Faithfulness is computed over the judged answers only, and a refusal counts as not relevant.
+
+## Known limits
+
+- Text PDFs only. Scanned documents have no text layer and are not read.
+- Free-tier rate limits apply: the API limits uploads to 5 per hour and chat to 20 per hour per client, and Groq's own free-tier limits apply on top.
+- Only three sample papers are included.
+- The evaluation is 30 hand-written questions, so small differences between runs are noise.
+- Refusals are detected by phrase matching, so an unusual wording of "I don't know" can be missed.
+- The judge is an LLM. Its grades are useful for comparison but are not ground truth.

@@ -103,8 +103,21 @@ export default function EvalPage() {
             >
               Share of answers that respond to what was asked.
             </Row>
+            {results.answers.refusal_rate !== undefined && (
+              <Row
+                title="Questions left unanswered"
+                value={pct(results.answers.refusal_rate)}
+                fill={results.answers.refusal_rate}
+              >
+                Share of questions where the model said the documents did not contain the answer. Counted as
+                not relevant and left out of the faithfulness score.
+              </Row>
+            )}
             <p className="border-t border-rule pt-4 text-sm text-ink-soft">
               {results.n_questions} questions, run on {new Date(results.generated_at).toLocaleDateString()}.
+              {results.answer_model && results.judge_model && (
+                <> Answers by {results.answer_model}, judged by {results.judge_model}.</>
+              )}
             </p>
           </>
         )}
