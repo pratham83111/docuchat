@@ -1,0 +1,80 @@
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+export type Doc = { id: string; name: string; is_sample: boolean };
+export type Source = { n: number; doc_name: string; page: number; text: string };
+
+export type EvalResults = {
+  n_questions: number;
+  retrieval: { k: number; hit_rate: number; mrr: number };
+  answers: { faithfulness: number; relevance: number };
+  generated_at: string;
+};
+
+async function errorMessage(res: Response): Promise<string> {
+  if (res.status === 429) return "Rate limit reached. Please try again later.";
+  try {
+    const body = await res.json();
+    if (typeof body.detail === "string") return body.detail;
+  } catch {}
+  return `Request failed (${res.status})`;
+}
+
+export async function listDocs(): Promise<Doc[]> {
+  const res = await fetch(`${API_URL}/docs-list`);
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return res.json();
+}
+
+export async function uploadDoc(file: File): Promise<{ id: string; name: string; chunks: number }> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${API_URL}/upload`, { method: "POST", body: form });
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return res.json();
+}
+
+export async function getEval(): Promise<EvalResults | null> {
+  const res = await fetch(`${API_URL}/eval`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return res.json();
+}
+
+type ChatHandlers = {
+  onSources: (sources: Source[]) => void;
+  onToken: (token: string) => void;
+};
+
+// The chat endpoint is a POST that streams server-sent events, so EventSource can't be used.
+export async function streamChat(
+  question: string,
+  docIds: string[],
+  { onSources, onToken }: ChatHandlers,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await fetch(`${API_URL}/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, doc_ids: docIds }),
+    signal,
+  });
+  if (!res.ok || !res.body) throw new Error(await errorMessage(res));
+
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    let sep: number;
+    while ((sep = buffer.indexOf("\n\n")) !== -1) {
+      const raw = buffer.slice(0, sep);
+      buffer = buffer.slice(sep + 2);
+      const event = /^event: (.*)$/m.exec(raw)?.[1];
+      const data = /^data: (.*)$/m.exec(raw)?.[1];
+      if (!event || data === undefined) continue;
+      if (event === "sources") onSources(JSON.parse(data));
+      else if (event === "token") onToken(JSON.parse(data));
+    }
+  }
+}
