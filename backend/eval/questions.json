@@ -19,7 +19,7 @@
     "id": "att-03",
     "doc_id": "sample-attention",
     "question": "How many attention heads does the base Transformer translation model use, and what is the key and value dimension of each head?",
-    "gold_pages": [5],
+    "gold_pages": [5, 9],
     "evidence": "In this work we employ h = 8 parallel attention layers, or heads.",
     "reference": "It uses 8 heads, each with d_k = d_v = d_model/h = 64."
   },
@@ -27,7 +27,7 @@
     "id": "att-04",
     "doc_id": "sample-attention",
     "question": "What is the hidden (inner) size of the position-wise feed-forward network in the base Transformer translation model?",
-    "gold_pages": [5],
+    "gold_pages": [5, 9],
     "evidence": "the inner-layer has dimensionality dff = 2048",
     "reference": "The inner layer of the feed-forward network has dimensionality d_ff = 2048, with input and output size 512."
   },
