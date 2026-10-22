@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Schibsted_Grotesk, Source_Serif_4 } from "next/font/google";
+import AccountMenu from "@/components/AccountMenu";
+import AuthGate from "@/components/AuthGate";
 import "./globals.css";
 
 const ui = Schibsted_Grotesk({ variable: "--font-schibsted", subsets: ["latin"] });
@@ -19,16 +21,19 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Link href="/" className="text-lg font-semibold tracking-tight">
             DocuChat
           </Link>
-          <nav className="flex gap-5 text-sm text-ink-soft">
-            <Link href="/" className="hover:text-ink">
-              Chat
-            </Link>
-            <Link href="/eval" className="hover:text-ink">
-              How well it works
-            </Link>
-          </nav>
+          <div className="flex flex-wrap items-baseline justify-end gap-x-5 gap-y-2">
+            <nav className="flex gap-5 text-sm text-ink-soft">
+              <Link href="/" className="hover:text-ink">
+                Chat
+              </Link>
+              <Link href="/eval" className="hover:text-ink">
+                How well it works
+              </Link>
+            </nav>
+            <AccountMenu />
+          </div>
         </header>
-        {children}
+        <AuthGate>{children}</AuthGate>
       </body>
     </html>
   );

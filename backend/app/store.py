@@ -1,3 +1,5 @@
+from datetime import date
+
 from pgvector.psycopg import register_vector
 from psycopg_pool import ConnectionPool
 
@@ -28,11 +30,11 @@ def init_schema() -> None:
 
 
 def add_document(doc_id: str, name: str, chunks: list[tuple[int, str, list[float]]],
-                 is_sample: bool = False) -> None:
+                 is_sample: bool = False, owner_id: str | None = None) -> None:
     with pool().connection() as conn:
         conn.execute(
-            "INSERT INTO documents (id, name, is_sample) VALUES (%s, %s, %s)",
-            (doc_id, name, is_sample),
+            "INSERT INTO documents (id, name, is_sample, owner_id) VALUES (%s, %s, %s, %s)",
+            (doc_id, name, is_sample, owner_id),
         )
         with conn.cursor() as cur:
             cur.executemany(
@@ -41,12 +43,50 @@ def add_document(doc_id: str, name: str, chunks: list[tuple[int, str, list[float
             )
 
 
-def list_documents() -> list[dict]:
+# Visibility rule: samples are visible to everyone; any other document only to its owner.
+# Documents with no owner that are not samples (uploads from before accounts) match nobody.
+_VISIBLE = "(is_sample OR owner_id = %s)"
+
+
+def list_documents(owner_id: str) -> list[dict]:
+    """Samples first, then the owner's documents, newest first."""
     with pool().connection() as conn:
         rows = conn.execute(
-            "SELECT id, name, is_sample FROM documents ORDER BY is_sample DESC, created_at DESC"
+            f"SELECT id, name, is_sample FROM documents WHERE {_VISIBLE} "
+            "ORDER BY is_sample DESC, created_at DESC",
+            (owner_id,),
         ).fetchall()
     return [{"id": r[0], "name": r[1], "is_sample": r[2]} for r in rows]
+
+
+def visible_document_ids(owner_id: str, doc_ids: list[str]) -> set[str]:
+    """The subset of doc_ids this user may read."""
+    with pool().connection() as conn:
+        rows = conn.execute(
+            f"SELECT id FROM documents WHERE id = ANY(%s) AND {_VISIBLE}",
+            (list(doc_ids), owner_id),
+        ).fetchall()
+    return {r[0] for r in rows}
+
+
+def count_owned_documents(owner_id: str) -> int:
+    with pool().connection() as conn:
+        row = conn.execute(
+            "SELECT count(*) FROM documents WHERE owner_id = %s AND NOT is_sample", (owner_id,)
+        ).fetchone()
+    return row[0]
+
+
+def record_question(user_id: str, day: date) -> int:
+    """Count one question for this user and UTC day, atomically; returns the new count."""
+    with pool().connection() as conn:
+        row = conn.execute(
+            """INSERT INTO usage_daily (user_id, day, questions) VALUES (%s, %s, 1)
+               ON CONFLICT (user_id, day) DO UPDATE SET questions = usage_daily.questions + 1
+               RETURNING questions""",
+            (user_id, day),
+        ).fetchone()
+    return row[0]
 
 
 def vector_search(embedding: list[float], doc_ids: list[str], limit: int) -> list[dict]:

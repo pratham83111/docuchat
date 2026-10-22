@@ -52,6 +52,8 @@ npm install
 npm run dev
 ```
 
+Fill in `frontend/.env.local`: a random `BETTER_AUTH_SECRET` of at least 32 characters (for example `openssl rand -base64 32`) and the same `DATABASE_URL` as the backend. Better Auth keeps its users and sessions in that database; its tables come from the backend migrations, so start the API (or run `python -m app.migrate`) first.
+
 Then open http://localhost:3000. The results page is at `/eval`.
 
 `requirements-dev.txt` adds the test tools on top of `requirements.txt`; the Docker image installs only `requirements.txt`. Run the backend tests with `./.venv/Scripts/python -m pytest`. Database tests run only when `TEST_DATABASE_URL` points at a throwaway Postgres with pgvector; they wipe that database's `public` schema and refuse to run against `DATABASE_URL`.
@@ -77,6 +79,27 @@ The schema lives in numbered SQL files in `backend/app/migrations/` (`0001_initi
 
 Each file runs once and is recorded with a checksum in the `schema_migrations` table. Never edit a file that has been applied; add a new `NNNN_description.sql` instead.
 
+### Accounts and limits
+
+Every visitor starts as a guest: the app creates an anonymous session on the first visit, with no sign-up. Signing in with Google is optional and appears only when it is configured. A guest who signs in keeps the documents they uploaded and the questions they asked.
+
+Each user sees the three sample papers and their own uploads, nobody else's. Uploads made before accounts existed have no owner and are shown to nobody.
+
+| | Documents | Questions per day (UTC) |
+| --- | --- | --- |
+| Guest | 3 | 20 |
+| Signed in | 20 | 100 |
+
+The limits are backend settings (`GUEST_MAX_DOCUMENTS`, `GUEST_DAILY_QUESTIONS`, `USER_MAX_DOCUMENTS`, `USER_DAILY_QUESTIONS`). On top of them, each user can upload 10 files per hour and ask 10 questions per minute.
+
+The frontend signs a short-lived token (EdDSA) for each API request, and the backend checks it against the frontend's public keys at `AUTH_JWKS_URL`. `BETTER_AUTH_URL` (frontend) and `AUTH_ISSUER` / `AUTH_AUDIENCE` (backend) must match exactly, including no trailing slash, or every token is rejected.
+
+To enable Google sign-in:
+
+1. In the Google Cloud console, create an OAuth client of type "Web application".
+2. Add the authorized redirect URI `http://localhost:3000/api/auth/callback/google`.
+3. In `frontend/.env.local`, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from the client, and `NEXT_PUBLIC_GOOGLE_AUTH=1`. Restart `npm run dev`.
+
 ### Environment variables
 
 Backend (`backend/.env`, never commit it):
@@ -89,6 +112,11 @@ Backend (`backend/.env`, never commit it):
 | `JUDGE_MODEL` | Model that grades the answers in the evaluation. |
 | `ALLOWED_ORIGINS` | Origins the API accepts requests from (CORS). |
 | `MAX_UPLOAD_MB` | Largest PDF the upload endpoint accepts. |
+| `AUTH_JWKS_URL` | Where the frontend publishes the public keys that sign API tokens. |
+| `AUTH_ISSUER` | Expected token issuer. Must equal the frontend's `BETTER_AUTH_URL` exactly. |
+| `AUTH_AUDIENCE` | Expected token audience. Must equal the frontend's `BETTER_AUTH_URL` exactly. |
+| `GUEST_MAX_DOCUMENTS`, `GUEST_DAILY_QUESTIONS` | Guest limits. Optional; default 3 and 20. |
+| `USER_MAX_DOCUMENTS`, `USER_DAILY_QUESTIONS` | Signed-in limits. Optional; default 20 and 100. |
 
 Frontend (`frontend/.env.local`):
 
@@ -96,6 +124,11 @@ Frontend (`frontend/.env.local`):
 | --- | --- |
 | `NEXT_PUBLIC_API_URL` | Where the backend is running. |
 | `NEXT_PUBLIC_REPO_URL` | Optional. Shows a "View the source" link in the footer when set. |
+| `BETTER_AUTH_SECRET` | Server only. Signs sessions; at least 32 random characters. |
+| `BETTER_AUTH_URL` | The frontend's own URL, such as `http://localhost:3000`, with no trailing slash. |
+| `DATABASE_URL` | Server only. The same Postgres database as the backend. Never prefix it with `NEXT_PUBLIC_`. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional. Google OAuth client for sign-in. |
+| `NEXT_PUBLIC_GOOGLE_AUTH` | Set to `1` to show "Sign in with Google" (needs both Google keys). Default `0`. |
 
 ## Evaluation results
 
@@ -114,7 +147,7 @@ Frontend (`frontend/.env.local`):
 ## Known limits
 
 - Text PDFs only. Scanned documents have no text layer and are not read.
-- Free-tier rate limits apply: the API limits uploads to 5 per hour and chat to 20 per hour per client, and Groq's own free-tier limits apply on top.
+- Free-tier rate limits apply: besides the quotas above, the API limits each user to 10 uploads per hour and 10 questions per minute, and Groq's own free-tier limits apply on top.
 - Only three sample papers are included.
 - The evaluation is 30 hand-written questions, so small differences between runs are noise.
 - Refusals are detected by phrase matching, so an unusual wording of "I don't know" can be missed.
