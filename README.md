@@ -60,14 +60,27 @@ Then open http://localhost:3000. The results page is at `/eval`.
 
 ### Run with Docker
 
-With Docker installed, this starts Postgres with pgvector and the API (on http://localhost:8000) in one command. Values from `backend/.env` are used if the file exists, except `DATABASE_URL`, which always points at the compose database:
+With Docker installed, this starts Postgres with pgvector (published on port 5433) and the API (on http://localhost:8000) in one command. Values from `backend/.env` are used if the file exists, except `DATABASE_URL` and the `AUTH_*` settings, which compose sets itself. The frontend still runs on the host, so the container fetches its public keys from `host.docker.internal:3000`.
 
-```
-docker compose up --build
-docker compose exec backend python -m scripts.seed_samples
-```
+1. Start the stack and load the sample papers:
 
-Then run the frontend as above.
+   ```
+   docker compose up --build
+   docker compose exec backend python -m scripts.seed_samples
+   ```
+
+2. In `frontend/`, copy `.env.example` to `.env.local` and set:
+
+   ```
+   DATABASE_URL=postgresql://postgres:postgres@localhost:5433/docuchat
+   NEXT_PUBLIC_API_URL=http://localhost:8000
+   BETTER_AUTH_URL=http://localhost:3000
+   BETTER_AUTH_SECRET=<random string of at least 32 characters>
+   ```
+
+   The frontend must use the compose database (port 5433), not another one, so users and documents live together.
+
+3. Run `npm install` and `npm run dev`, then open http://localhost:3000.
 
 ### Database migrations
 
