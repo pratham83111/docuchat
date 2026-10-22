@@ -64,24 +64,30 @@ def plan_migrations(available: list[Migration], applied: dict[str, str]) -> list
 
 
 def apply_migrations(conninfo: str, directory: Path = MIGRATIONS_DIR) -> list[str]:
+    """Apply all pending migrations in one transaction.
+
+    The lock is transaction-scoped so it cannot leak through a transaction-mode pooler (Neon's
+    PgBouncer): it is released by the same COMMIT or ROLLBACK that ends the work. A future
+    migration that cannot run inside a transaction (e.g. CREATE INDEX CONCURRENTLY) needs its
+    own path.
+    """
     available = load_migrations(directory)
-    with psycopg.connect(conninfo, autocommit=True) as conn:
-        conn.execute("SELECT pg_advisory_lock(%s)", (_LOCK_KEY,))
-        try:
-            conn.execute(_CREATE_LEDGER)
-            applied = dict(conn.execute("SELECT version, checksum FROM schema_migrations").fetchall())
-            done: list[str] = []
-            for migration in plan_migrations(available, applied):
-                with conn.transaction():
-                    conn.execute(migration.sql)
-                    conn.execute(
-                        "INSERT INTO schema_migrations (version, checksum) VALUES (%s, %s)",
-                        (migration.version, migration.checksum),
-                    )
-                done.append(migration.version)
-            return done
-        finally:
-            conn.execute("SELECT pg_advisory_unlock(%s)", (_LOCK_KEY,))
+    with psycopg.connect(conninfo) as conn:
+        # fail loudly instead of hanging if another process holds the lock for too long
+        conn.execute("SET LOCAL lock_timeout = '5min'")
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (_LOCK_KEY,))
+        conn.execute(_CREATE_LEDGER)
+        applied = dict(conn.execute("SELECT version, checksum FROM schema_migrations").fetchall())
+        done: list[str] = []
+        for migration in plan_migrations(available, applied):
+            conn.execute(migration.sql)
+            conn.execute(
+                "INSERT INTO schema_migrations (version, checksum) VALUES (%s, %s)",
+                (migration.version, migration.checksum),
+            )
+            done.append(migration.version)
+        conn.commit()
+    return done
 
 
 def main(argv: list[str] | None = None) -> int:

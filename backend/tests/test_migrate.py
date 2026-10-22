@@ -1,4 +1,6 @@
+import contextlib
 import threading
+from types import SimpleNamespace
 
 import psycopg
 import pytest
@@ -63,6 +65,39 @@ def test_plan_rejects_unknown_applied_version():
         plan_migrations([a], {"0001_a": "ca", "0009_gone": "cg"})
 
 
+def test_apply_holds_a_transaction_scoped_lock(monkeypatch, tmp_path):
+    # Behind a transaction-mode pooler a session lock can land on one backend and the unlock on
+    # another; the lock must live and die with the single transaction that applies migrations.
+    _write(tmp_path, "0001_a.sql", "CREATE TABLE a (id int);")
+    executed: list[str] = []
+
+    class FakeConnection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, sql, params=None):
+            executed.append(" ".join(sql.split()))
+            return SimpleNamespace(fetchall=lambda: [])
+
+        def transaction(self):
+            return contextlib.nullcontext()
+
+        def commit(self):
+            executed.append("COMMIT")
+
+    monkeypatch.setattr(migrate.psycopg, "connect", lambda *args, **kwargs: FakeConnection())
+
+    assert apply_migrations("postgresql://unused", tmp_path) == ["0001_a"]
+
+    lock_at = next(i for i, s in enumerate(executed) if "pg_advisory_xact_lock" in s)
+    assert lock_at < executed.index("CREATE TABLE a (id int);")
+    assert not any("pg_advisory_lock(" in s or "pg_advisory_unlock" in s for s in executed)
+    assert executed[-1] == "COMMIT"
+
+
 def test_repo_migrations_load():
     versions = [m.version for m in load_migrations()]
     assert versions[0] == "0001_initial"
@@ -75,6 +110,25 @@ def test_guard_refuses_production_url(monkeypatch):
     monkeypatch.setattr(settings, "database_url", "postgresql://same@host/db")
     with pytest.raises(pytest.fail.Exception, match="must not be the application database"):
         require_test_database_url()
+
+
+NEON_POOLER = "postgresql://u:p@ep-cool-1-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
+NEON_DIRECT = ("postgresql://u:p@ep-cool-1.us-east-2.aws.neon.tech/neondb"
+               "?channel_binding=require&sslmode=require")
+
+
+def test_guard_refuses_same_database_via_direct_host(monkeypatch):
+    monkeypatch.setattr(settings, "database_url", NEON_POOLER)
+    monkeypatch.setenv("TEST_DATABASE_URL", NEON_DIRECT)
+    with pytest.raises(pytest.fail.Exception, match="must not be the application database"):
+        require_test_database_url()
+
+
+def test_guard_allows_other_database_on_same_host(monkeypatch):
+    other = NEON_DIRECT.replace("/neondb?", "/docuchat_test?")
+    monkeypatch.setattr(settings, "database_url", NEON_POOLER)
+    monkeypatch.setenv("TEST_DATABASE_URL", other)
+    assert require_test_database_url() == other
 
 
 def test_guard_skips_or_fails_without_test_url(monkeypatch):
