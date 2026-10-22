@@ -13,22 +13,32 @@ The backend is FastAPI with Postgres and pgvector. The frontend is Next.js. Noth
 
 ## Run it locally
 
-You need Python, Node.js, a Postgres database with the pgvector extension, and a Groq API key.
+You need Python 3.13 (the version this was built and evaluated with), Node.js 20.9 or newer (the minimum Next.js 16 supports), a Postgres database where the pgvector extension is available, and a Groq API key.
 
-Backend (from `backend/`):
+Backend (from `backend/`). Create a virtual environment and install the dependencies:
 
 ```
+python -m venv .venv
+./.venv/Scripts/python -m pip install -r requirements.txt     # Windows
+.venv/bin/python -m pip install -r requirements.txt           # macOS / Linux
 cp .env.example .env        # then fill in the values
-./.venv/Scripts/python -m uvicorn app.main:app --port 8000 --reload
 ```
 
-Load the three sample papers:
+The commands below use the Windows path `./.venv/Scripts/python`. On macOS or Linux use `.venv/bin/python` instead.
+
+Load the three sample papers. The seed script creates the pgvector extension and the tables itself, so the API does not need to be started first:
 
 ```
 ./.venv/Scripts/python -m scripts.seed_samples
 ```
 
-Run the evaluation (writes `backend/eval/results.json`):
+Start the API:
+
+```
+./.venv/Scripts/python -m uvicorn app.main:app --port 8000 --reload
+```
+
+Run the evaluation. It only reads the database, and writes `backend/eval/results.json` (the summary the results page shows) and `backend/eval/results.details.json` (every question's retrieved pages, answer and verdict, so the numbers can be checked by hand):
 
 ```
 ./.venv/Scripts/python -m eval.run_eval
@@ -86,3 +96,8 @@ Frontend (`frontend/.env.local`):
 - The evaluation is 30 hand-written questions, so small differences between runs are noise.
 - Refusals are detected by phrase matching, so an unusual wording of "I don't know" can be missed.
 - The judge is an LLM. Its grades are useful for comparison but are not ground truth.
+- The three samples are very well-known papers, probably in both models' training data. A correct answer may come from memory rather than from retrieval, and the judge may accept remembered claims as supported. Scores on your own private PDFs are likely to be lower.
+- The corpus is tiny (3 papers, 83 passages). Retrieval over a real library is harder.
+- The questions, gold pages and reference answers were written with the same AI-assisted process that built the system, not by independent annotators. Each question names its paper ("Transformer", "BERT", "RAG"), which makes the papers easy to tell apart.
+- Faithfulness is judged against all the passages the model was given, not citation by citation. The judge also sees the reference answer.
+- It is a single run. Answers use temperature 0.1 and there are no confidence intervals. With 30 questions, one question moves a rate by 3.3 points.
