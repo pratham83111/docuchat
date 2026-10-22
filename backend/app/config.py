@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     chunk_chars: int = 3200
     chunk_overlap: int = 400
     top_k: int = 5
+    auth_jwks_url: str = "http://localhost:3000/api/auth/jwks"
+    auth_issuer: str = "http://localhost:3000"
+    auth_audience: str = "http://localhost:3000"
 
 
 settings = Settings()
