@@ -107,3 +107,17 @@ def existing_document_ids() -> set[str]:
 def delete_sample_document(doc_id: str) -> None:
     with pool().connection() as conn:
         conn.execute("DELETE FROM documents WHERE id = %s AND is_sample", (doc_id,))
+
+
+def replace_sample_document(doc_id: str, name: str,
+                            chunks: list[tuple[int, str, list[float]]]) -> None:
+    """Delete any existing sample row with this id and insert the new one in one transaction."""
+    with pool().connection() as conn:
+        conn.execute("DELETE FROM documents WHERE id = %s AND is_sample", (doc_id,))
+        conn.execute(
+            "INSERT INTO documents (id, name, is_sample) VALUES (%s, %s, TRUE)", (doc_id, name))
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO chunks (doc_id, page, text, embedding) VALUES (%s, %s, %s, %s)",
+                [(doc_id, page, text, emb) for page, text, emb in chunks],
+            )

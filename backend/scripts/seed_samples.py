@@ -77,23 +77,22 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         docs = load_manifest(args.manifest)
-        to_add, to_delete = plan_seed(docs, store.existing_document_ids(), args.reset)
+        to_add, _ = plan_seed(docs, store.existing_document_ids(), args.reset)
         if not to_add:
             print("Nothing to add.")
             return 0
-        for doc_id in to_delete:
-            store.delete_sample_document(doc_id)
+        # download and embed everything first: a failure here must not touch the database
+        prepared = []
         with httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=60) as client:
             for doc in to_add:
                 data = download(doc, args.downloads, client)
                 chunks = chunk_pdf(data, settings.chunk_chars, settings.chunk_overlap)
                 vectors = embed_texts([c.text for c in chunks])
-                store.add_document(
-                    doc.id, doc.name,
-                    [(c.page, c.text, v) for c, v in zip(chunks, vectors)],
-                    is_sample=True,
-                )
-                print(f"{doc.name}: {len(chunks)} chunks")
+                prepared.append((doc, [(c.page, c.text, v) for c, v in zip(chunks, vectors)]))
+        # replacing is atomic per document: delete (sample rows only) and insert share a transaction
+        for doc, rows in prepared:
+            store.replace_sample_document(doc.id, doc.name, rows)
+            print(f"{doc.name}: {len(rows)} chunks")
     finally:
         store.pool().close()
     return 0

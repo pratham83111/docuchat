@@ -62,3 +62,57 @@ def test_download_rejects_unpinned_entry(tmp_path):
     doc = SampleDoc("a", "A.pdf", "https://example.test/a", "")
     with _client([]) as client, pytest.raises(ValueError):
         download(doc, tmp_path, client)
+
+
+def _fake_store(monkeypatch, existing):
+    from app import store
+
+    calls = []
+    monkeypatch.setattr(store, "existing_document_ids", lambda: set(existing))
+    monkeypatch.setattr(store, "replace_sample_document", lambda *a: calls.append(a))
+    monkeypatch.setattr(store, "delete_sample_document", lambda *a: calls.append(("delete", *a)))
+    monkeypatch.setattr(store, "pool", lambda: type("P", (), {"close": lambda self: None})())
+    return calls
+
+
+def _manifest(tmp_path):
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps([
+        {"id": "a", "name": "A.pdf", "url": "https://example.test/a", "sha256": "x"}]),
+        encoding="utf-8")
+    return path
+
+
+def test_reset_with_failing_download_touches_no_rows(tmp_path, monkeypatch):
+    import scripts.seed_samples as seed
+
+    calls = _fake_store(monkeypatch, {"a"})
+
+    def boom(*a, **k):
+        raise ValueError("download failed")
+
+    monkeypatch.setattr(seed, "download", boom)
+    with pytest.raises(ValueError):
+        seed.main(["--reset", "--manifest", str(_manifest(tmp_path)),
+                   "--downloads", str(tmp_path)])
+    assert calls == []
+
+
+def test_reset_with_failing_embed_touches_no_rows(tmp_path, monkeypatch):
+    import app.embed
+    import app.ingest
+    import scripts.seed_samples as seed
+
+    calls = _fake_store(monkeypatch, {"a"})
+    monkeypatch.setattr(seed, "download", lambda *a, **k: b"pdf")
+    monkeypatch.setattr(app.ingest, "chunk_pdf",
+                        lambda *a: [app.ingest.Chunk(page=1, text="t")])
+
+    def boom(texts):
+        raise RuntimeError("embed failed")
+
+    monkeypatch.setattr(app.embed, "embed_texts", boom)
+    with pytest.raises(RuntimeError):
+        seed.main(["--reset", "--manifest", str(_manifest(tmp_path)),
+                   "--downloads", str(tmp_path)])
+    assert calls == []
