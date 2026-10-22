@@ -1,0 +1,242 @@
+[
+  {
+    "id": "att-01",
+    "doc_id": "sample-attention",
+    "question": "In the original Transformer for machine translation, what output dimension do all sub-layers and the embedding layers share?",
+    "gold_pages": [3],
+    "evidence": "produce outputs of dimension dmodel = 512",
+    "reference": "All sub-layers and embedding layers produce outputs of dimension d_model = 512, which makes the residual connections possible."
+  },
+  {
+    "id": "att-02",
+    "doc_id": "sample-attention",
+    "question": "Why does the Transformer's scaled dot-product attention divide the query-key dot products by the square root of the key dimension?",
+    "gold_pages": [4],
+    "evidence": "the dot products grow large in magnitude, pushing the softmax function into regions where it has extremely small gradients",
+    "reference": "For large key dimensions the dot products grow large in magnitude and push the softmax into regions with extremely small gradients, so scaling by 1/sqrt(d_k) counteracts this."
+  },
+  {
+    "id": "att-03",
+    "doc_id": "sample-attention",
+    "question": "How many attention heads does the base Transformer translation model use, and what is the key and value dimension of each head?",
+    "gold_pages": [5],
+    "evidence": "In this work we employ h = 8 parallel attention layers, or heads.",
+    "reference": "It uses 8 heads, each with d_k = d_v = d_model/h = 64."
+  },
+  {
+    "id": "att-04",
+    "doc_id": "sample-attention",
+    "question": "What is the hidden (inner) size of the position-wise feed-forward network in the base Transformer translation model?",
+    "gold_pages": [5],
+    "evidence": "the inner-layer has dimensionality dff = 2048",
+    "reference": "The inner layer of the feed-forward network has dimensionality d_ff = 2048, with input and output size 512."
+  },
+  {
+    "id": "att-05",
+    "doc_id": "sample-attention",
+    "question": "Why did the Transformer authors pick sinusoidal positional encodings rather than learned positional embeddings, given both performed about the same?",
+    "gold_pages": [6],
+    "evidence": "because it may allow the model to extrapolate to sequence lengths longer than the ones encountered during training",
+    "reference": "They chose the sinusoidal version because it may let the model extrapolate to sequences longer than those seen during training."
+  },
+  {
+    "id": "att-06",
+    "doc_id": "sample-attention",
+    "question": "Roughly how many sentence pairs were in the English-German training data used for the Transformer translation experiments?",
+    "gold_pages": [7],
+    "evidence": "standard WMT 2014 English-German dataset consisting of about 4.5 million sentence pairs",
+    "reference": "The WMT 2014 English-German training set had about 4.5 million sentence pairs."
+  },
+  {
+    "id": "att-07",
+    "doc_id": "sample-attention",
+    "question": "How was the learning rate varied during Transformer training for translation, and how many warmup steps were used?",
+    "gold_pages": [7],
+    "evidence": "increasing the learning rate linearly for the first warmup_steps training steps",
+    "reference": "The learning rate increased linearly over the first 4000 warmup steps and then decreased proportionally to the inverse square root of the step number."
+  },
+  {
+    "id": "att-08",
+    "doc_id": "sample-attention",
+    "question": "Why did the Transformer authors keep label smoothing during training even though it made perplexity worse?",
+    "gold_pages": [8],
+    "evidence": "hurts perplexity, as the model learns to be more unsure, but improves accuracy and BLEU score",
+    "reference": "Label smoothing (0.1) makes the model more unsure and hurts perplexity, but it improves accuracy and BLEU score."
+  },
+  {
+    "id": "att-09",
+    "doc_id": "sample-attention",
+    "question": "In the Transformer architecture variation experiments, how much did BLEU drop when using a single attention head compared with the best head setting?",
+    "gold_pages": [9],
+    "evidence": "single-head attention is 0.9 BLEU worse than the best setting",
+    "reference": "Single-head attention was 0.9 BLEU worse than the best setting."
+  },
+  {
+    "id": "att-10",
+    "doc_id": "sample-attention",
+    "question": "What WSJ Section 23 F1 score did the 4-layer Transformer reach on English constituency parsing when trained in the semi-supervised setting?",
+    "gold_pages": [10],
+    "evidence": "Transformer (4 layers) semi-supervised 92.7",
+    "reference": "The 4-layer Transformer reached 92.7 F1 in the semi-supervised setting."
+  },
+  {
+    "id": "rag-01",
+    "doc_id": "sample-rag",
+    "question": "How does the RAG-Token model differ from the RAG-Sequence model in the way it uses retrieved passages while generating?",
+    "gold_pages": [3],
+    "evidence": "can predict each target token based on a different document",
+    "reference": "RAG-Sequence uses the same retrieved document for the whole output, while RAG-Token can use a different document for each target token."
+  },
+  {
+    "id": "rag-02",
+    "doc_id": "sample-rag",
+    "question": "Which pre-trained model serves as the generator in RAG, and how many parameters does it have?",
+    "gold_pages": [3],
+    "evidence": "BART-large [32], a pre-trained seq2seq transformer [58] with 400M parameters",
+    "reference": "The generator is BART-large, a pre-trained seq2seq transformer with 400M parameters."
+  },
+  {
+    "id": "rag-03",
+    "doc_id": "sample-rag",
+    "question": "After compressing the Wikipedia document index with FAISS, how much CPU memory did the RAG index need?",
+    "gold_pages": [17],
+    "evidence": "reducing the CPU memory requirement to 36GB",
+    "reference": "Compression reduced the CPU memory requirement of the index from about 100 GB to 36GB."
+  },
+  {
+    "id": "rag-04",
+    "doc_id": "sample-rag",
+    "question": "Why do the RAG authors keep the document encoder and index fixed during fine-tuning instead of updating them?",
+    "gold_pages": [4],
+    "evidence": "Updating the document encoder BERTd during training is costly as it requires the document index to be periodically updated",
+    "reference": "Updating the document encoder is costly because the document index must be periodically rebuilt, and they found it unnecessary for strong performance, so only the query encoder and BART generator are fine-tuned."
+  },
+  {
+    "id": "rag-05",
+    "doc_id": "sample-rag",
+    "question": "How was Wikipedia divided into retrievable passages for RAG, and how many passages resulted?",
+    "gold_pages": [4],
+    "evidence": "split into disjoint 100-word chunks, to make a total of 21M documents",
+    "reference": "Each article of the December 2018 Wikipedia dump was split into disjoint 100-word chunks, giving 21M documents."
+  },
+  {
+    "id": "rag-06",
+    "doc_id": "sample-rag",
+    "question": "What shortcut does Fast Decoding take for RAG-Sequence compared with Thorough Decoding, and what does it save?",
+    "gold_pages": [4],
+    "evidence": "This avoids the need to run additional forward passes once the candidate set Y has been generated.",
+    "reference": "Fast Decoding assumes a hypothesis has near-zero probability for any document whose beam did not generate it, which avoids running extra forward passes once the candidate set is generated."
+  },
+  {
+    "id": "rag-07",
+    "doc_id": "sample-rag",
+    "question": "On Natural Questions, what accuracy does RAG achieve on cases where the correct answer does not appear in any retrieved document?",
+    "gold_pages": [6],
+    "evidence": "achieving 11.8% accuracy in such cases for NQ",
+    "reference": "RAG still answers 11.8% of such NQ cases correctly, where an extractive model would score 0%."
+  },
+  {
+    "id": "rag-08",
+    "doc_id": "sample-rag",
+    "question": "On FEVER, how often was RAG's top-ranked retrieved document from a gold evidence article?",
+    "gold_pages": [7],
+    "evidence": "the top retrieved document is from a gold article in 71% of cases",
+    "reference": "The top retrieved document came from a gold article in 71% of cases, and a gold article was in the top 10 in 90% of cases."
+  },
+  {
+    "id": "rag-09",
+    "doc_id": "sample-rag",
+    "question": "In RAG's retrieval ablations, why might a BM25 retriever have outperformed the dense retriever on FEVER?",
+    "gold_pages": [7],
+    "evidence": "perhaps since FEVER claims are heavily entity-centric and thus well-suited for word overlap-based retrieval",
+    "reference": "FEVER claims are heavily entity-centric, which suits word-overlap retrieval like BM25."
+  },
+  {
+    "id": "rag-10",
+    "doc_id": "sample-rag",
+    "question": "In RAG's index hot-swapping experiment on world leaders, what accuracy did it get with the 2016 index on 2016 leaders, and how did mismatched index and leader years compare?",
+    "gold_pages": [8],
+    "evidence": "RAG answers 70% correctly using the 2016 index for 2016 world leaders",
+    "reference": "It answered 70% correctly with the matching 2016 index (68% for 2018), but only 12% and 4% with mismatched indices."
+  },
+  {
+    "id": "bert-01",
+    "doc_id": "sample-bert",
+    "question": "What are the number of layers, hidden size, attention heads and total parameter count of BERT-Large?",
+    "gold_pages": [3],
+    "evidence": "BERTLARGE (L=24, H=1024, A=16, Total Parameters=340M)",
+    "reference": "BERT-Large has 24 layers, hidden size 1024, 16 attention heads and 340M parameters."
+  },
+  {
+    "id": "bert-02",
+    "doc_id": "sample-bert",
+    "question": "When BERT's masked LM selects a token position for prediction, in what proportions is that token replaced?",
+    "gold_pages": [4, 12],
+    "evidence": "the [MASK] token 80% of the time (2) a random token 10% of the time",
+    "reference": "The chosen token is replaced with [MASK] 80% of the time, with a random token 10% of the time, and left unchanged 10% of the time."
+  },
+  {
+    "id": "bert-03",
+    "doc_id": "sample-bert",
+    "question": "Why was BERT pre-trained on 128-token sequences for most of its steps before switching to 512 tokens?",
+    "gold_pages": [13],
+    "evidence": "because attention is quadratic to the sequence length",
+    "reference": "Longer sequences are disproportionately expensive because attention is quadratic in sequence length, so 90% of steps used length 128 and the last 10% used 512 to learn the positional embeddings."
+  },
+  {
+    "id": "bert-04",
+    "doc_id": "sample-bert",
+    "question": "How are the sentence pairs for BERT's next sentence prediction pre-training task constructed?",
+    "gold_pages": [4, 13],
+    "evidence": "50% of the time B is the actual next sentence that follows A",
+    "reference": "Half the time sentence B is the actual next sentence after A (IsNext) and half the time it is a random sentence from the corpus (NotNext)."
+  },
+  {
+    "id": "bert-05",
+    "doc_id": "sample-bert",
+    "question": "Which text corpora were used to pre-train BERT, and how many words does each contain?",
+    "gold_pages": [5],
+    "evidence": "BooksCorpus (800M words) (Zhu et al., 2015) and English Wikipedia (2,500M words)",
+    "reference": "BERT was pre-trained on BooksCorpus (800M words) and English Wikipedia (2,500M words)."
+  },
+  {
+    "id": "bert-06",
+    "doc_id": "sample-bert",
+    "question": "Why did the BERT authors use several random restarts when fine-tuning BERT-Large on GLUE?",
+    "gold_pages": [6],
+    "evidence": "tuning was sometimes unstable on small datasets",
+    "reference": "Fine-tuning BERT-Large was sometimes unstable on small datasets, so they ran several random restarts and kept the best model on the Dev set."
+  },
+  {
+    "id": "bert-07",
+    "doc_id": "sample-bert",
+    "question": "How does BERT represent a SQuAD 2.0 question that has no answer in the passage?",
+    "gold_pages": [7],
+    "evidence": "span with start and end at the [CLS]",
+    "reference": "Unanswerable questions are treated as having an answer span that starts and ends at the [CLS] token."
+  },
+  {
+    "id": "bert-08",
+    "doc_id": "sample-bert",
+    "question": "In BERT's pre-training ablations, why is a left-to-right-only model expected to do poorly on SQuAD token predictions?",
+    "gold_pages": [8],
+    "evidence": "the token-level hidden states have no right- side context",
+    "reference": "A left-to-right model's token-level hidden states have no right-side context, which token-level span prediction needs."
+  },
+  {
+    "id": "bert-09",
+    "doc_id": "sample-bert",
+    "question": "In BERT's feature-based experiments on CoNLL-2003 NER, which feature extraction method worked best and how far was it from fine-tuning the whole model?",
+    "gold_pages": [9],
+    "evidence": "which is only 0.3 F1 behind",
+    "reference": "Concatenating the token representations from the top four hidden layers worked best, only 0.3 F1 behind fine-tuning the entire model."
+  },
+  {
+    "id": "bert-10",
+    "doc_id": "sample-bert",
+    "question": "For how many steps and with what batch size was BERT pre-trained, and about how many epochs is that?",
+    "gold_pages": [13],
+    "evidence": "for 1,000,000 steps, which is approximately 40 epochs over the 3.3 billion word corpus",
+    "reference": "BERT was pre-trained with batches of 256 sequences for 1,000,000 steps, about 40 epochs over the 3.3 billion word corpus."
+  }
+]
