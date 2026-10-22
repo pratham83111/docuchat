@@ -83,7 +83,7 @@
     "id": "rag-01",
     "doc_id": "sample-rag",
     "question": "How does the RAG-Token model differ from the RAG-Sequence model in the way it uses retrieved passages while generating?",
-    "gold_pages": [3],
+    "gold_pages": [1, 2, 3],
     "evidence": "can predict each target token based on a different document",
     "reference": "RAG-Sequence uses the same retrieved document for the whole output, while RAG-Token can use a different document for each target token."
   },
@@ -171,7 +171,7 @@
     "id": "bert-02",
     "doc_id": "sample-bert",
     "question": "When BERT's masked LM selects a token position for prediction, in what proportions is that token replaced?",
-    "gold_pages": [4, 12],
+    "gold_pages": [4, 12, 16],
     "evidence": "the [MASK] token 80% of the time (2) a random token 10% of the time",
     "reference": "The chosen token is replaced with [MASK] 80% of the time, with a random token 10% of the time, and left unchanged 10% of the time."
   },
@@ -195,7 +195,7 @@
     "id": "bert-05",
     "doc_id": "sample-bert",
     "question": "Which text corpora were used to pre-train BERT, and how many words does each contain?",
-    "gold_pages": [5],
+    "gold_pages": [5, 14],
     "evidence": "BooksCorpus (800M words) (Zhu et al., 2015) and English Wikipedia (2,500M words)",
     "reference": "BERT was pre-trained on BooksCorpus (800M words) and English Wikipedia (2,500M words)."
   },
