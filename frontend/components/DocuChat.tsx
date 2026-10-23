@@ -56,6 +56,7 @@ export default function DocuChat() {
   // Uploaded docs a stale list may not include yet, and the latest list request that counts.
   const heldRef = useRef(new Set<string>());
   const seqRef = useRef(0);
+  const inFlightRef = useRef(false);
   const docsRef = useRef<Doc[]>([]);
   const selectedRef = useRef<string[]>([]);
 
@@ -102,16 +103,22 @@ export default function DocuChat() {
     if (!polling) return;
     let cancelled = false;
     const timer = setInterval(async () => {
-      const seq = ++seqRef.current;
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
+      // an upload bumps seqRef, which makes a request started before it stale
+      const seq = seqRef.current;
       try {
         const list = await listDocs();
         if (!cancelled && seq === seqRef.current) applyList(list);
       } catch {
         // keep the last known list and try again on the next tick
+      } finally {
+        if (!cancelled) inFlightRef.current = false;
       }
     }, 3000);
     return () => {
       cancelled = true;
+      inFlightRef.current = false;
       clearInterval(timer);
     };
   }, [polling, applyList]);
