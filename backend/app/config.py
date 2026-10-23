@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     storage_bucket: str = ""
     storage_access_key_id: str = ""
     storage_secret_access_key: str = ""
+    # background ingestion worker
+    worker_enabled: bool = True
+    worker_poll_seconds: float = 2.0
 
 
 settings = Settings()
