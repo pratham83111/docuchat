@@ -13,24 +13,34 @@ log = logging.getLogger(__name__)
 NO_TEXT_ERROR = "No extractable text found. Scanned PDFs are not supported yet."
 
 
+def _drop_original(job: Job, storage: Storage) -> None:
+    # best effort: a failed document never needs its PDF again
+    try:
+        storage.delete(job.storage_key)
+    except Exception as e:
+        log.warning("job %s: could not delete original: %s", job.id, type(e).__name__)
+
+
 def process_job(job: Job, storage: Storage, *,
-                embed: Callable[[list[str]], list[list[float]]] = embed_texts) -> None:
+                embed: Callable[[list[str]], list[list[float]]] | None = None) -> None:
     # log only ids and exception class names: storage errors can carry the endpoint URL
     try:
         try:
             data = storage.get(job.storage_key)
             chunks = chunk_pdf(data, settings.chunk_chars, settings.chunk_overlap)
             if not chunks:
-                fail_job(job, NO_TEXT_ERROR, permanent=True)
+                if fail_job(job, NO_TEXT_ERROR, permanent=True):
+                    _drop_original(job, storage)
                 return
-            embeddings = embed([c.text for c in chunks])
-            rows = [(c.page, c.text, e) for c, e in zip(chunks, embeddings)]
+            embeddings = (embed or embed_texts)([c.text for c in chunks])
+            rows = [(c.page, c.text, e) for c, e in zip(chunks, embeddings, strict=True)]
             complete_job(job, rows)
         except LeaseLost:
             raise
         except Exception as e:
             log.warning("job %s failed: %s", job.id, type(e).__name__)
-            fail_job(job, type(e).__name__)
+            if fail_job(job, type(e).__name__):
+                _drop_original(job, storage)
     except LeaseLost:
         log.warning("job %s lease lost; result discarded", job.id)
 

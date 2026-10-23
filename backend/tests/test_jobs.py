@@ -132,14 +132,14 @@ def test_fail_job_retries_then_fails_permanently(db):
             conn.execute("UPDATE ingest_jobs SET run_after = now()")
         job = jobs.claim_next_job()
         assert job.attempts == attempt
-        jobs.fail_job(job, "boom")
+        assert jobs.fail_job(job, "boom") is False
         assert _job("d1") == ("queued", attempt, "boom", True)
         assert _doc_status("d1")[0] == "queued"
 
     with store.pool().connection() as conn:
         conn.execute("UPDATE ingest_jobs SET run_after = now()")
     job = jobs.claim_next_job()
-    jobs.fail_job(job, "boom")
+    assert jobs.fail_job(job, "boom") is True
 
     assert _job("d1")[0] == "failed"
     assert _doc_status("d1") == ("failed", "Could not process this PDF.")
@@ -149,7 +149,7 @@ def test_permanent_failure_keeps_given_message(db):
     jobs.create_queued_document("d1", "A.pdf", "u1", "k1", 1)
     job = jobs.claim_next_job()
 
-    jobs.fail_job(job, "This PDF has no text.", permanent=True)
+    assert jobs.fail_job(job, "This PDF has no text.", permanent=True) is True
 
     assert _job("d1")[0] == "failed"
     assert _doc_status("d1") == ("failed", "This PDF has no text.")

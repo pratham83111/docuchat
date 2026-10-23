@@ -3,9 +3,10 @@ import time
 
 import pytest
 
+from app import embed as embed_module
 from app import worker
 from app.jobs import Job, LeaseLost
-from app.storage import MemoryStorage
+from app.storage import MemoryStorage, StorageError
 
 
 def make_pdf(text: str) -> bytes:
@@ -34,13 +35,22 @@ def make_pdf(text: str) -> bytes:
 JOB = Job(id=1, document_id="d1", storage_key="k1", attempts=1)
 
 
+@pytest.fixture(autouse=True)
+def no_real_model(monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("real embedding model touched")
+
+    monkeypatch.setattr(embed_module, "_model", boom)
+
+
 @pytest.fixture
 def calls(monkeypatch):
-    rec = {"complete": [], "fail": []}
+    rec = {"complete": [], "fail": [], "terminal": True}
     monkeypatch.setattr(worker, "complete_job", lambda job, chunks: rec["complete"].append((job, chunks)))
     monkeypatch.setattr(
         worker, "fail_job",
-        lambda job, error, permanent=False: rec["fail"].append((job, error, permanent)),
+        lambda job, error, permanent=False: rec["fail"].append((job, error, permanent))
+        or rec["terminal"],
     )
     return rec
 
@@ -70,9 +80,63 @@ def test_process_job_fails_permanently_without_text(calls):
 
 
 def test_process_job_retries_on_storage_error(calls):
+    calls["terminal"] = False
     worker.process_job(JOB, MemoryStorage(), embed=fake_embed)
     assert calls["complete"] == []
     assert calls["fail"] == [(JOB, "StorageError", False)]
+
+
+def test_terminal_failure_deletes_original(calls):
+    storage = MemoryStorage()
+    storage.put("k1", make_pdf(""), "application/pdf")
+    worker.process_job(JOB, storage, embed=fake_embed)
+    assert "k1" not in storage.objects
+
+
+def test_retryable_failure_keeps_original(calls):
+    calls["terminal"] = False
+    storage = MemoryStorage()
+    storage.put("k1", make_pdf("Hello"), "application/pdf")
+
+    def bad_embed(texts):
+        raise RuntimeError("x")
+
+    worker.process_job(JOB, storage, embed=bad_embed)
+    assert calls["fail"] == [(JOB, "RuntimeError", False)]
+    assert "k1" in storage.objects
+
+
+def test_failing_delete_does_not_mask_failure(calls, caplog):
+    class BadDelete(MemoryStorage):
+        def delete(self, key):
+            raise StorageError("https://secret.example/endpoint")
+
+    storage = BadDelete()
+    storage.put("k1", make_pdf(""), "application/pdf")
+    with caplog.at_level(logging.WARNING):
+        worker.process_job(JOB, storage, embed=fake_embed)
+    assert calls["fail"] == [(JOB, worker.NO_TEXT_ERROR, True)]
+    assert "secret" not in caplog.text
+
+
+def test_lost_lease_on_fail_keeps_original(monkeypatch):
+    def lost(job, error, permanent=False):
+        raise LeaseLost
+
+    monkeypatch.setattr(worker, "fail_job", lost)
+    storage = MemoryStorage()
+    storage.put("k1", make_pdf(""), "application/pdf")
+    worker.process_job(JOB, storage, embed=fake_embed)
+    assert "k1" in storage.objects
+
+
+def test_embedding_count_mismatch_fails_attempt(calls):
+    calls["terminal"] = False
+    storage = MemoryStorage()
+    storage.put("k1", make_pdf("Hello"), "application/pdf")
+    worker.process_job(JOB, storage, embed=lambda texts: [])
+    assert calls["complete"] == []
+    assert calls["fail"] == [(JOB, "ValueError", False)]
 
 
 def test_process_job_ignores_lost_lease(monkeypatch, calls):
@@ -103,9 +167,10 @@ def test_run_once_processes_claimed_job(monkeypatch, calls):
     storage = MemoryStorage()
     storage.put("k1", make_pdf("Hello"), "application/pdf")
     monkeypatch.setattr(worker, "claim_next_job", lambda: JOB)
-    monkeypatch.setattr(worker, "embed_texts", fake_embed)
+    seen = []
+    monkeypatch.setattr(worker, "embed_texts", lambda t: seen.append(t) or fake_embed(t))
     assert worker.run_once(storage) is True
-    assert len(calls["complete"]) == 1
+    assert seen and len(calls["complete"]) == 1
 
 
 def test_worker_survives_errors_and_stops(monkeypatch, caplog):

@@ -85,7 +85,8 @@ def complete_job(job: Job, chunks: list[tuple[int, str, list[float]]]) -> None:
 
 
 def fail_job(job: Job, error: str, *, permanent: bool = False, max_attempts: int = 3,
-             retry_delay_seconds: int = 30) -> None:
+             retry_delay_seconds: int = 30) -> bool:
+    """Record a failed attempt. True when the document is now terminally failed, False when requeued."""
     with pool().connection() as conn:
         if permanent or job.attempts >= max_attempts:
             _fence(conn.execute(
@@ -97,6 +98,7 @@ def fail_job(job: Job, error: str, *, permanent: bool = False, max_attempts: int
                 "UPDATE documents SET status = 'failed', error = %s WHERE id = %s",
                 (error if permanent else FAILED_COPY, job.document_id),
             )
+            return True
         else:
             _fence(conn.execute(
                 "UPDATE ingest_jobs SET status = 'queued', last_error = %s, locked_at = NULL, "
@@ -105,6 +107,7 @@ def fail_job(job: Job, error: str, *, permanent: bool = False, max_attempts: int
                 (error, retry_delay_seconds * job.attempts, job.id, job.attempts),
             ))
             conn.execute("UPDATE documents SET status = 'queued' WHERE id = %s", (job.document_id,))
+            return False
 
 
 def _fence(cur) -> None:
