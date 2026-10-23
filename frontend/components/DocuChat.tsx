@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Doc, Source, listDocs, streamChat, uploadDoc } from "@/lib/api";
-import { isReady, needsPolling } from "@/lib/docs";
+import { isReady, mergeDocs, needsPolling, nextSelection } from "@/lib/docs";
 
 type Message = { role: "user" | "assistant"; text: string; sources?: Source[] };
 
@@ -51,28 +51,41 @@ export default function DocuChat() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
 
-  // Documents seen while not ready. One is auto-selected the first time it turns ready, then
-  // dropped from the set so a later deselect sticks.
+  // Ids seen while not ready, for auto-select (see nextSelection).
   const awaitingRef = useRef(new Set<string>());
+  // Uploaded docs a stale list may not include yet, and the latest list request that counts.
+  const heldRef = useRef(new Set<string>());
+  const seqRef = useRef(0);
+  const docsRef = useRef<Doc[]>([]);
+  const selectedRef = useRef<string[]>([]);
 
   const applyList = useCallback((list: Doc[]) => {
-    const ready = new Set(list.filter(isReady).map((d) => d.id));
-    const arrived = list.filter((d) => isReady(d) && awaitingRef.current.has(d.id)).map((d) => d.id);
-    for (const d of list) if (!isReady(d)) awaitingRef.current.add(d.id);
-    for (const id of arrived) awaitingRef.current.delete(id);
-    setDocs(list);
-    setSelected((prev) => [...prev.filter((id) => ready.has(id)), ...arrived.filter((id) => !prev.includes(id))]);
+    const merged = mergeDocs(docsRef.current, list, heldRef.current);
+    // only lists requested after an upload reach here, so a doc still missing is really gone
+    heldRef.current.clear();
+    const r = nextSelection(selectedRef.current, merged, awaitingRef.current);
+    awaitingRef.current = r.awaiting;
+    docsRef.current = merged;
+    setDocs(merged);
+    setSelected(r.selected);
   }, []);
 
   const polling = needsPolling(docs);
 
   useEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
+
+  useEffect(() => {
     let cancelled = false;
+    const seq = ++seqRef.current;
     listDocs()
       .then((list) => {
-        if (cancelled) return;
+        if (cancelled || seq !== seqRef.current) return;
         applyList(list);
-        setSelected(list.filter(isReady).slice(0, 1).map((d) => d.id));
+        const first = list.filter(isReady).slice(0, 1).map((d) => d.id);
+        selectedRef.current = first;
+        setSelected(first);
       })
       .catch((e) => {
         if (!cancelled) setError(e instanceof Error ? e.message : "Could not reach the server");
@@ -89,9 +102,10 @@ export default function DocuChat() {
     if (!polling) return;
     let cancelled = false;
     const timer = setInterval(async () => {
+      const seq = ++seqRef.current;
       try {
         const list = await listDocs();
-        if (!cancelled) applyList(list);
+        if (!cancelled && seq === seqRef.current) applyList(list);
       } catch {
         // keep the last known list and try again on the next tick
       }
@@ -119,11 +133,16 @@ export default function DocuChat() {
     setUploading(true);
     try {
       const doc = await uploadDoc(file);
+      // requests started before this point may predate the upload, so ignore them
+      seqRef.current++;
       awaitingRef.current.add(doc.id);
-      setDocs((prev) => [
-        ...prev.filter((d) => d.id !== doc.id),
+      heldRef.current.add(doc.id);
+      const next = [
+        ...docsRef.current.filter((d) => d.id !== doc.id),
         { id: doc.id, name: doc.name, is_sample: false, status: doc.status, error: null },
-      ]);
+      ];
+      docsRef.current = next;
+      setDocs(next);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed");
     } finally {
