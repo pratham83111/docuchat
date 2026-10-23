@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Doc, Source, listDocs, streamChat, uploadDoc } from "@/lib/api";
+import { isReady, needsPolling } from "@/lib/docs";
 
 type Message = { role: "user" | "assistant"; text: string; sources?: Source[] };
 
@@ -50,23 +51,28 @@ export default function DocuChat() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
 
-  const refreshDocs = useCallback(async (selectId?: string) => {
-    try {
-      const list = await listDocs();
-      setDocs(list);
-      if (selectId) setSelected((prev) => [...prev, selectId]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not reach the server");
-    }
+  // Documents seen while not ready. One is auto-selected the first time it turns ready, then
+  // dropped from the set so a later deselect sticks.
+  const awaitingRef = useRef(new Set<string>());
+
+  const applyList = useCallback((list: Doc[]) => {
+    const ready = new Set(list.filter(isReady).map((d) => d.id));
+    const arrived = list.filter((d) => isReady(d) && awaitingRef.current.has(d.id)).map((d) => d.id);
+    for (const d of list) if (!isReady(d)) awaitingRef.current.add(d.id);
+    for (const id of arrived) awaitingRef.current.delete(id);
+    setDocs(list);
+    setSelected((prev) => [...prev.filter((id) => ready.has(id)), ...arrived.filter((id) => !prev.includes(id))]);
   }, []);
+
+  const polling = needsPolling(docs);
 
   useEffect(() => {
     let cancelled = false;
     listDocs()
       .then((list) => {
         if (cancelled) return;
-        setDocs(list);
-        setSelected(list.slice(0, 1).map((d) => d.id));
+        applyList(list);
+        setSelected(list.filter(isReady).slice(0, 1).map((d) => d.id));
       })
       .catch((e) => {
         if (!cancelled) setError(e instanceof Error ? e.message : "Could not reach the server");
@@ -77,7 +83,24 @@ export default function DocuChat() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [applyList]);
+
+  useEffect(() => {
+    if (!polling) return;
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      try {
+        const list = await listDocs();
+        if (!cancelled) applyList(list);
+      } catch {
+        // keep the last known list and try again on the next tick
+      }
+    }, 3000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [polling, applyList]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -96,7 +119,11 @@ export default function DocuChat() {
     setUploading(true);
     try {
       const doc = await uploadDoc(file);
-      await refreshDocs(doc.id);
+      awaitingRef.current.add(doc.id);
+      setDocs((prev) => [
+        ...prev.filter((d) => d.id !== doc.id),
+        { id: doc.id, name: doc.name, is_sample: false, status: doc.status, error: null },
+      ]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed");
     } finally {
@@ -104,9 +131,11 @@ export default function DocuChat() {
     }
   }
 
+  const chatIds = selected.filter((id) => docs.some((d) => d.id === id && isReady(d)));
+
   async function ask() {
     const q = question.trim();
-    if (!q || busy || selected.length === 0) return;
+    if (!q || busy || chatIds.length === 0) return;
     setError(null);
     setQuestion("");
     setActiveSource(null);
@@ -115,7 +144,7 @@ export default function DocuChat() {
     const patchLast = (fn: (msg: Message) => Message) =>
       setMessages((m) => [...m.slice(0, -1), fn(m[m.length - 1])]);
     try {
-      await streamChat(q, selected, {
+      await streamChat(q, chatIds, {
         onSources: (sources) => patchLast((msg) => ({ ...msg, sources })),
         onToken: (token) => patchLast((msg) => ({ ...msg, text: msg.text + token })),
       });
@@ -131,7 +160,7 @@ export default function DocuChat() {
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   const started = messages.length > 0;
-  const noDocSelected = selected.length === 0;
+  const noDocSelected = chatIds.length === 0;
 
   const form = (
     <form
@@ -174,12 +203,21 @@ export default function DocuChat() {
                 <input
                   type="checkbox"
                   checked={selected.includes(d.id)}
+                  disabled={!isReady(d)}
                   onChange={() => toggle(d.id)}
                   className="check mt-0.5 shrink-0"
                 />
                 <span className="min-w-0 break-words">
                   {d.name}
                   {d.is_sample && <span className="ml-1.5 text-xs text-ink-soft">sample</span>}
+                  {(d.status === "queued" || d.status === "processing") && (
+                    <span className="block text-xs text-ink-soft">Processing…</span>
+                  )}
+                  {d.status === "failed" && (
+                    <span className="block text-xs text-danger">
+                      Could not process: {d.error ?? "unknown error"}
+                    </span>
+                  )}
                 </span>
               </label>
             </li>
@@ -190,7 +228,7 @@ export default function DocuChat() {
           )}
         </ul>
         <label className="block cursor-pointer rounded-md border border-dashed border-ink-soft/50 px-3 py-3 text-sm font-medium transition-colors hover:border-signal hover:text-signal focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-signal">
-          {uploading ? "Reading your PDF…" : "Add a PDF"}
+          {uploading ? "Uploading…" : "Add a PDF"}
           <span className="mt-0.5 block text-xs font-normal text-ink-soft">
             Text PDFs up to 10 MB
           </span>
