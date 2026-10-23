@@ -185,3 +185,68 @@ def test_document_statuses_only_returns_visible_documents(db):
     result = store.document_statuses("u1", ["mine", "theirs", "s1", "missing"])
 
     assert result == {"mine": "queued", "s1": "ready"}
+
+
+def _expire(attempts: int) -> None:
+    with store.pool().connection() as conn:
+        conn.execute("UPDATE ingest_jobs SET status = 'running', attempts = %s, "
+                     "locked_at = now() - interval '20 minutes'", (attempts,))
+
+
+def test_exhausted_expired_lease_fails_job_and_document(db):
+    jobs.create_queued_document("d1", "A.pdf", "u1", "k1", 1)
+    jobs.claim_next_job()
+    _expire(3)
+
+    assert jobs.claim_next_job() is None
+
+    assert _job("d1")[0] == "failed"
+    assert _doc_status("d1") == ("failed", "Could not process this PDF.")
+
+
+def test_expired_lease_with_attempts_left_is_still_reclaimed(db):
+    jobs.create_queued_document("d1", "A.pdf", "u1", "k1", 1)
+    jobs.claim_next_job()
+    _expire(2)
+
+    job = jobs.claim_next_job()
+
+    assert job is not None and job.attempts == 3
+
+
+def test_complete_job_with_stale_lease_raises_and_writes_nothing(db):
+    jobs.create_queued_document("d1", "A.pdf", "u1", "k1", 1)
+    stale = jobs.claim_next_job()
+    _expire(1)
+    assert jobs.claim_next_job().attempts == 2  # worker B reclaimed it
+
+    with pytest.raises(jobs.LeaseLost):
+        jobs.complete_job(stale, CHUNKS)
+
+    assert _row("SELECT count(*) FROM chunks WHERE doc_id = 'd1'") == (0,)
+    assert _doc_status("d1")[0] == "processing"
+    assert _job("d1")[:2] == ("running", 2)
+
+
+def test_complete_job_on_done_job_raises(db):
+    jobs.create_queued_document("d1", "A.pdf", "u1", "k1", 1)
+    job = jobs.claim_next_job()
+    jobs.complete_job(job, CHUNKS)
+
+    with pytest.raises(jobs.LeaseLost):
+        jobs.complete_job(job, CHUNKS)
+
+    assert _row("SELECT count(*) FROM chunks WHERE doc_id = 'd1'") == (2,)
+
+
+def test_fail_job_on_done_job_raises_and_changes_nothing(db):
+    jobs.create_queued_document("d1", "A.pdf", "u1", "k1", 1)
+    job = jobs.claim_next_job()
+    jobs.complete_job(job, CHUNKS)
+
+    for permanent in (False, True):
+        with pytest.raises(jobs.LeaseLost):
+            jobs.fail_job(job, "late", permanent=permanent)
+
+    assert _job("d1")[0] == "done"
+    assert _doc_status("d1") == ("ready", None)
