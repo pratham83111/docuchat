@@ -3,7 +3,7 @@ uvicorn[standard]==0.34.0
 python-multipart==0.0.20
 pypdf==5.1.0
 fastembed==0.9.0
-psycopg[binary,pool]==3.2.3
+psycopg[binary,pool]==3.3.6
 pgvector==0.3.6
 groq==0.13.1
 slowapi==0.1.9
