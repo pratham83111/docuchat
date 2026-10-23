@@ -13,7 +13,7 @@ The backend is FastAPI with Postgres and pgvector. The frontend is Next.js. Noth
 
 ## Run it locally
 
-You need Python 3.13 (the version this was built and evaluated with), Node.js 20.9 or newer (the minimum Next.js 16 supports), a Postgres database where the pgvector extension is available, and a Groq API key.
+You need Python 3.13 (the version this was built and evaluated with), Node.js 20.9 or newer (the minimum Next.js 16 supports), a Postgres database where the pgvector extension is available, a Groq API key, and S3-compatible storage for the uploaded PDFs (Supabase Storage works; see below).
 
 Backend (from `backend/`). Create a virtual environment and install the dependencies:
 
@@ -25,6 +25,15 @@ cp .env.example .env        # then fill in the values
 ```
 
 The commands below use the Windows path `./.venv/Scripts/python`. On macOS or Linux use `.venv/bin/python` instead.
+
+Set up storage for the uploaded PDFs. The API keeps every original in a private bucket, and uploads are refused (503) until storage is configured. With Supabase:
+
+1. Create a Supabase project (the free plan is enough).
+2. In Storage, create a bucket named `documents` and leave it private.
+3. In the storage settings, under S3 access, create an access key. The same page shows the S3 endpoint and region.
+4. In `backend/.env`, set `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET` (`documents`), `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY`. The secret key is shown only once.
+
+Any other S3-compatible service works the same way with its own endpoint and keys.
 
 Load the three sample papers. The seed script creates the pgvector extension and the tables itself, so the API does not need to be started first:
 
@@ -56,6 +65,17 @@ Fill in `frontend/.env.local`: a random `BETTER_AUTH_SECRET` of at least 32 char
 
 Then open http://localhost:3000. The results page is at `/eval`.
 
+### Uploads and processing
+
+An upload must be a text PDF of at most 10 MB and 100 pages (`MAX_UPLOAD_MB`, `MAX_PDF_PAGES`). Scanned PDFs have no text layer and are not read.
+
+1. **Check and store.** The API checks the file (a real PDF, not encrypted, within the limits), saves the original in the bucket as `documents/<user id>/<document id>.pdf`, and replies at once with the status `queued`.
+2. **Queue.** The document and an ingestion job are written to Postgres in one transaction. The queue is a table (`ingest_jobs`), so no extra service is needed.
+3. **Process in the background.** A worker thread inside the API claims the oldest job, reads the PDF back from storage, splits and embeds it, and marks the document `ready`. A failed attempt is retried, up to 3 attempts in all; a job left by a crashed worker is picked up again once its lease expires.
+4. **Show progress.** The document list shows "Processing…" and polls until the document is ready; only then can it be selected. If processing fails, the reason appears under the document name (for example, when a PDF has no extractable text). A failed document does not count toward the document limit.
+
+The worker runs whenever storage is configured; set `WORKER_ENABLED=false` to turn it off (the tests do).
+
 `requirements-dev.txt` adds the test tools on top of `requirements.txt`; the Docker image installs only `requirements.txt`. Run the backend tests with `./.venv/Scripts/python -m pytest`. Database tests run only when `TEST_DATABASE_URL` points at a throwaway Postgres with pgvector; they wipe that database's `public` schema and refuse to run against `DATABASE_URL`.
 
 ### Run with Docker
@@ -81,6 +101,8 @@ With Docker installed, this starts Postgres with pgvector (published on port 543
    The frontend must use the compose database (port 5433), not another one, so users and documents live together.
 
 3. Run `npm install` and `npm run dev`, then open http://localhost:3000.
+
+Compose does not start any storage, so uploads return 503 ("File storage is not configured.") until the five `STORAGE_*` variables are set in `backend/.env`. The sample papers work without it.
 
 ### Database migrations
 
@@ -124,7 +146,11 @@ Backend (`backend/.env`, never commit it):
 | `GROQ_MODEL` | Model that writes the answers. |
 | `JUDGE_MODEL` | Model that grades the answers in the evaluation. |
 | `ALLOWED_ORIGINS` | Origins the API accepts requests from (CORS). |
-| `MAX_UPLOAD_MB` | Largest PDF the upload endpoint accepts. |
+| `MAX_UPLOAD_MB` | Largest PDF the upload endpoint accepts. Default 10. |
+| `MAX_PDF_PAGES` | Most pages an uploaded PDF may have. Default 100. |
+| `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET` | S3-compatible storage for the original PDFs. Uploads return 503 while any storage setting is empty. |
+| `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` | Access key for that storage. |
+| `WORKER_ENABLED`, `WORKER_POLL_SECONDS` | Background processing of uploads. Optional; default on, polling every 2 seconds. |
 | `AUTH_JWKS_URL` | Where the frontend publishes the public keys that sign API tokens. |
 | `AUTH_ISSUER` | Expected token issuer. Must equal the frontend's `BETTER_AUTH_URL` exactly. |
 | `AUTH_AUDIENCE` | Expected token audience. Must equal the frontend's `BETTER_AUTH_URL` exactly. |

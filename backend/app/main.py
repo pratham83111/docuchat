@@ -1,4 +1,5 @@
 import json
+import logging
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -12,14 +13,17 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
-from . import store
+from . import jobs, store
 from .auth import AuthUser, current_user
 from .config import settings
-from .embed import embed_texts
 from .generate import stream_answer
-from .ingest import chunk_pdf
+from .ingest import PdfRejected, inspect_pdf
 from .quotas import documents_message, limits_for, questions_message
 from .retrieve import retrieve
+from .storage import StorageError, document_key, get_storage
+from .worker import IngestWorker
+
+log = logging.getLogger(__name__)
 
 EVAL_RESULTS = Path(__file__).resolve().parent.parent / "eval" / "results.json"
 
@@ -35,7 +39,16 @@ limiter = Limiter(key_func=rate_limit_key)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     store.init_schema()
-    yield
+    worker = None
+    storage = get_storage()
+    if settings.worker_enabled and storage is not None:
+        worker = IngestWorker(storage, settings.worker_poll_seconds)
+        worker.start()
+    try:
+        yield
+    finally:
+        if worker is not None:
+            worker.stop()
 
 
 app = FastAPI(title="DocuChat API", lifespan=lifespan)
@@ -64,7 +77,19 @@ def docs_list(user: AuthUser = Depends(current_user)):
     return store.list_documents(user.id)
 
 
-@app.post("/upload")
+async def read_limited(file: UploadFile, max_bytes: int, chunk_size: int = 1024 * 1024) -> bytes:
+    """Read the upload, giving up as soon as it exceeds max_bytes."""
+    buf = bytearray()
+    while True:
+        chunk = await file.read(chunk_size)
+        if not chunk:
+            return bytes(buf)
+        buf += chunk
+        if len(buf) > max_bytes:
+            raise HTTPException(413, f"File larger than {settings.max_upload_mb} MB")
+
+
+@app.post("/upload", status_code=202)
 @limiter.limit("10/hour")
 async def upload(request: Request, file: UploadFile = File(...),
                  user: AuthUser = Depends(current_user)):
@@ -73,22 +98,33 @@ async def upload(request: Request, file: UploadFile = File(...),
         return _quota_error("quota_documents", documents_message(user, max_documents), max_documents)
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(400, "Only PDF files are supported")
-    data = await file.read()
-    if len(data) > settings.max_upload_mb * 1024 * 1024:
-        raise HTTPException(413, f"File larger than {settings.max_upload_mb} MB")
+    data = await read_limited(file, settings.max_upload_mb * 1024 * 1024)
+    if not data.startswith(b"%PDF-"):
+        raise HTTPException(400, "This file is not a PDF.")
     try:
-        chunks = chunk_pdf(data, settings.chunk_chars, settings.chunk_overlap)
-    except Exception:
-        raise HTTPException(400, "Could not read this PDF")
-    if not chunks:
-        raise HTTPException(400, "No extractable text found (scanned PDFs are not supported)")
-    embeddings = embed_texts([c.text for c in chunks])
+        page_count = inspect_pdf(data, settings.max_pdf_pages)
+    except PdfRejected as e:
+        raise HTTPException(400, str(e))
+    storage = get_storage()
+    if storage is None:
+        raise HTTPException(503, "File storage is not configured.")
     doc_id = uuid.uuid4().hex[:12]
-    store.add_document(
-        doc_id, file.filename, [(c.page, c.text, e) for c, e in zip(chunks, embeddings)],
-        owner_id=user.id,
-    )
-    return {"id": doc_id, "name": file.filename, "chunks": len(chunks)}
+    key = document_key(user.id, doc_id)
+    try:
+        storage.put(key, data, "application/pdf")
+    except StorageError as e:
+        # the message can carry the storage endpoint: log the class only
+        log.error("storage put failed: %s", type(e).__name__)
+        raise HTTPException(503, "File storage is unavailable.")
+    try:
+        jobs.create_queued_document(doc_id, file.filename, user.id, key, page_count)
+    except Exception:
+        try:
+            storage.delete(key)
+        except StorageError as e:
+            log.warning("storage cleanup failed: %s", type(e).__name__)
+        raise
+    return {"id": doc_id, "name": file.filename, "status": "queued"}
 
 
 @app.post("/chat")
@@ -97,6 +133,8 @@ def chat(request: Request, body: ChatRequest, user: AuthUser = Depends(current_u
     # check access before counting, so a rejected request does not use up the quota
     if store.visible_document_ids(user.id, body.doc_ids) != set(body.doc_ids):
         raise HTTPException(404, "Document not found")
+    if any(status != "ready" for status in store.document_statuses(user.id, body.doc_ids).values()):
+        raise HTTPException(409, "Some of the selected documents are not ready yet.")
     daily_questions = limits_for(user).daily_questions
     if store.record_question(user.id, datetime.now(timezone.utc).date()) > daily_questions:
         return _quota_error(

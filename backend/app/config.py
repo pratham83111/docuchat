@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     judge_model: str = "qwen/qwen3.8-27b"
     allowed_origins: str = "http://localhost:3000"
     max_upload_mb: int = 10
+    max_pdf_pages: int = 100
     embed_model: str = "BAAI/bge-small-en-v1.5"
     chunk_chars: int = 3200
     chunk_overlap: int = 400
@@ -22,6 +23,15 @@ class Settings(BaseSettings):
     guest_daily_questions: int = 20
     user_max_documents: int = 20
     user_daily_questions: int = 100
+    # S3-compatible storage for original PDFs; empty means disabled
+    storage_endpoint: str = ""
+    storage_region: str = ""
+    storage_bucket: str = ""
+    storage_access_key_id: str = ""
+    storage_secret_access_key: str = ""
+    # background ingestion worker
+    worker_enabled: bool = True
+    worker_poll_seconds: float = 2.0
 
 
 settings = Settings()

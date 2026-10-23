@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Doc, Source, listDocs, streamChat, uploadDoc } from "@/lib/api";
+import { isReady, mergeDocs, needsPolling, nextSelection } from "@/lib/docs";
 
 type Message = { role: "user" | "assistant"; text: string; sources?: Source[] };
 
@@ -50,23 +51,42 @@ export default function DocuChat() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
 
-  const refreshDocs = useCallback(async (selectId?: string) => {
-    try {
-      const list = await listDocs();
-      setDocs(list);
-      if (selectId) setSelected((prev) => [...prev, selectId]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not reach the server");
-    }
+  // Ids seen while not ready, for auto-select (see nextSelection).
+  const awaitingRef = useRef(new Set<string>());
+  // Uploaded docs a stale list may not include yet, and the latest list request that counts.
+  const heldRef = useRef(new Set<string>());
+  const seqRef = useRef(0);
+  const inFlightRef = useRef(false);
+  const docsRef = useRef<Doc[]>([]);
+  const selectedRef = useRef<string[]>([]);
+
+  const applyList = useCallback((list: Doc[]) => {
+    const merged = mergeDocs(docsRef.current, list, heldRef.current);
+    // only lists requested after an upload reach here, so a doc still missing is really gone
+    heldRef.current.clear();
+    const r = nextSelection(selectedRef.current, merged, awaitingRef.current);
+    awaitingRef.current = r.awaiting;
+    docsRef.current = merged;
+    setDocs(merged);
+    setSelected(r.selected);
   }, []);
+
+  const polling = needsPolling(docs);
+
+  useEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
 
   useEffect(() => {
     let cancelled = false;
+    const seq = ++seqRef.current;
     listDocs()
       .then((list) => {
-        if (cancelled) return;
-        setDocs(list);
-        setSelected(list.slice(0, 1).map((d) => d.id));
+        if (cancelled || seq !== seqRef.current) return;
+        applyList(list);
+        const first = list.filter(isReady).slice(0, 1).map((d) => d.id);
+        selectedRef.current = first;
+        setSelected(first);
       })
       .catch((e) => {
         if (!cancelled) setError(e instanceof Error ? e.message : "Could not reach the server");
@@ -77,7 +97,31 @@ export default function DocuChat() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [applyList]);
+
+  useEffect(() => {
+    if (!polling) return;
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
+      // an upload bumps seqRef, which makes a request started before it stale
+      const seq = seqRef.current;
+      try {
+        const list = await listDocs();
+        if (!cancelled && seq === seqRef.current) applyList(list);
+      } catch {
+        // keep the last known list and try again on the next tick
+      } finally {
+        if (!cancelled) inFlightRef.current = false;
+      }
+    }, 3000);
+    return () => {
+      cancelled = true;
+      inFlightRef.current = false;
+      clearInterval(timer);
+    };
+  }, [polling, applyList]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -96,7 +140,16 @@ export default function DocuChat() {
     setUploading(true);
     try {
       const doc = await uploadDoc(file);
-      await refreshDocs(doc.id);
+      // requests started before this point may predate the upload, so ignore them
+      seqRef.current++;
+      awaitingRef.current.add(doc.id);
+      heldRef.current.add(doc.id);
+      const next = [
+        ...docsRef.current.filter((d) => d.id !== doc.id),
+        { id: doc.id, name: doc.name, is_sample: false, status: doc.status, error: null },
+      ];
+      docsRef.current = next;
+      setDocs(next);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed");
     } finally {
@@ -104,9 +157,11 @@ export default function DocuChat() {
     }
   }
 
+  const chatIds = selected.filter((id) => docs.some((d) => d.id === id && isReady(d)));
+
   async function ask() {
     const q = question.trim();
-    if (!q || busy || selected.length === 0) return;
+    if (!q || busy || chatIds.length === 0) return;
     setError(null);
     setQuestion("");
     setActiveSource(null);
@@ -115,7 +170,7 @@ export default function DocuChat() {
     const patchLast = (fn: (msg: Message) => Message) =>
       setMessages((m) => [...m.slice(0, -1), fn(m[m.length - 1])]);
     try {
-      await streamChat(q, selected, {
+      await streamChat(q, chatIds, {
         onSources: (sources) => patchLast((msg) => ({ ...msg, sources })),
         onToken: (token) => patchLast((msg) => ({ ...msg, text: msg.text + token })),
       });
@@ -131,7 +186,7 @@ export default function DocuChat() {
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   const started = messages.length > 0;
-  const noDocSelected = selected.length === 0;
+  const noDocSelected = chatIds.length === 0;
 
   const form = (
     <form
@@ -174,12 +229,21 @@ export default function DocuChat() {
                 <input
                   type="checkbox"
                   checked={selected.includes(d.id)}
+                  disabled={!isReady(d)}
                   onChange={() => toggle(d.id)}
                   className="check mt-0.5 shrink-0"
                 />
                 <span className="min-w-0 break-words">
                   {d.name}
                   {d.is_sample && <span className="ml-1.5 text-xs text-ink-soft">sample</span>}
+                  {(d.status === "queued" || d.status === "processing") && (
+                    <span className="block text-xs text-ink-soft">Processing…</span>
+                  )}
+                  {d.status === "failed" && (
+                    <span className="block text-xs text-danger">
+                      Could not process: {d.error ?? "unknown error"}
+                    </span>
+                  )}
                 </span>
               </label>
             </li>
@@ -190,7 +254,7 @@ export default function DocuChat() {
           )}
         </ul>
         <label className="block cursor-pointer rounded-md border border-dashed border-ink-soft/50 px-3 py-3 text-sm font-medium transition-colors hover:border-signal hover:text-signal focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-signal">
-          {uploading ? "Reading your PDF…" : "Add a PDF"}
+          {uploading ? "Uploading…" : "Add a PDF"}
           <span className="mt-0.5 block text-xs font-normal text-ink-soft">
             Text PDFs up to 10 MB
           </span>

@@ -52,11 +52,12 @@ def list_documents(owner_id: str) -> list[dict]:
     """Samples first, then the owner's documents, newest first."""
     with pool().connection() as conn:
         rows = conn.execute(
-            f"SELECT id, name, is_sample FROM documents WHERE {_VISIBLE} "
+            f"SELECT id, name, is_sample, status, error FROM documents WHERE {_VISIBLE} "
             "ORDER BY is_sample DESC, created_at DESC",
             (owner_id,),
         ).fetchall()
-    return [{"id": r[0], "name": r[1], "is_sample": r[2]} for r in rows]
+    return [{"id": r[0], "name": r[1], "is_sample": r[2], "status": r[3], "error": r[4]}
+            for r in rows]
 
 
 def visible_document_ids(owner_id: str, doc_ids: list[str]) -> set[str]:
@@ -69,10 +70,21 @@ def visible_document_ids(owner_id: str, doc_ids: list[str]) -> set[str]:
     return {r[0] for r in rows}
 
 
+def document_statuses(owner_id: str, doc_ids: list[str]) -> dict[str, str]:
+    """Processing status of the documents in doc_ids that this user may see."""
+    with pool().connection() as conn:
+        rows = conn.execute(
+            f"SELECT id, status FROM documents WHERE id = ANY(%s) AND {_VISIBLE}",
+            (list(doc_ids), owner_id),
+        ).fetchall()
+    return {r[0]: r[1] for r in rows}
+
+
 def count_owned_documents(owner_id: str) -> int:
     with pool().connection() as conn:
         row = conn.execute(
-            "SELECT count(*) FROM documents WHERE owner_id = %s AND NOT is_sample", (owner_id,)
+            "SELECT count(*) FROM documents "
+            "WHERE owner_id = %s AND NOT is_sample AND status <> 'failed'", (owner_id,)
         ).fetchone()
     return row[0]
 

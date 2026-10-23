@@ -46,3 +46,23 @@ def chunk_pdf(data: bytes, size: int, overlap: int) -> list[Chunk]:
         for piece in split_text(text, size, overlap):
             out.append(Chunk(page=page, text=piece))
     return out
+
+
+class PdfRejected(Exception):
+    """The upload cannot be processed; str(e) is the message shown to the user."""
+
+
+def inspect_pdf(data: bytes, max_pages: int) -> int:
+    """Validate a PDF cheaply (no text extraction) and return its page count."""
+    try:
+        reader = PdfReader(BytesIO(data))
+        if reader.is_encrypted:
+            raise PdfRejected("Password-protected PDFs are not supported.")
+        pages = len(reader.pages)
+    except PdfRejected:
+        raise
+    except Exception:
+        raise PdfRejected("Could not read this PDF.") from None
+    if pages > max_pages:
+        raise PdfRejected(f"This PDF has more than {max_pages} pages. The limit is {max_pages}.")
+    return pages

@@ -2,7 +2,14 @@ import { tokenCache } from "./auth-client";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-export type Doc = { id: string; name: string; is_sample: boolean };
+export type DocStatus = "queued" | "processing" | "ready" | "failed";
+export type Doc = {
+  id: string;
+  name: string;
+  is_sample: boolean;
+  status: DocStatus;
+  error: string | null;
+};
 export type Source = { n: number; doc_name: string; page: number; text: string };
 
 export type EvalResults = {
@@ -52,7 +59,7 @@ export async function listDocs(): Promise<Doc[]> {
   return res.json();
 }
 
-export async function uploadDoc(file: File): Promise<{ id: string; name: string; chunks: number }> {
+export async function uploadDoc(file: File): Promise<{ id: string; name: string; status: DocStatus }> {
   const form = new FormData();
   form.append("file", file);
   const res = await apiFetch("/upload", { method: "POST", body: form });

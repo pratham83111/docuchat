@@ -29,6 +29,11 @@ def require_test_database_url() -> str:
     return url
 
 
+@pytest.fixture(autouse=True)
+def _no_worker(monkeypatch):
+    monkeypatch.setattr(settings, "worker_enabled", False)
+
+
 @pytest.fixture
 def clean_db():
     """An empty public schema in the test database; everything in it is dropped first."""
