@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     judge_model: str = "qwen/qwen3.8-27b"
     allowed_origins: str = "http://localhost:3000"
     max_upload_mb: int = 10
+    max_pdf_pages: int = 100
     embed_model: str = "BAAI/bge-small-en-v1.5"
     chunk_chars: int = 3200
     chunk_overlap: int = 400

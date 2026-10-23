@@ -1,11 +1,10 @@
 """API tests for ownership and quotas. Offline: the store, retrieval and generation are faked."""
-from types import SimpleNamespace
-
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main, store
+from app import jobs, main, store
 from app.auth import AuthUser, current_user
+from app.storage import MemoryStorage
 
 GUEST = AuthUser(id="guest-1", is_anonymous=True)
 MEMBER = AuthUser(id="member-1", is_anonymous=False)
@@ -71,6 +70,7 @@ def test_chat_rejects_foreign_doc_id(client, monkeypatch):
 
 def test_chat_question_quota_returns_429(client, monkeypatch):
     monkeypatch.setattr(store, "visible_document_ids", lambda owner_id, doc_ids: set(doc_ids))
+    monkeypatch.setattr(store, "document_statuses", lambda owner_id, doc_ids: {d: "ready" for d in doc_ids})
     recorded = []
 
     def record_question(user_id, day):
@@ -95,6 +95,7 @@ def test_chat_question_quota_returns_429(client, monkeypatch):
 
 def test_chat_within_quota_streams_answer(client, monkeypatch):
     monkeypatch.setattr(store, "visible_document_ids", lambda owner_id, doc_ids: set(doc_ids))
+    monkeypatch.setattr(store, "document_statuses", lambda owner_id, doc_ids: {d: "ready" for d in doc_ids})
     monkeypatch.setattr(store, "record_question", lambda user_id, day: 100)
     source = {"id": 1, "doc_id": "mine", "doc_name": "Mine.pdf", "page": 1, "text": "t"}
     monkeypatch.setattr(main, "retrieve", lambda question, doc_ids: [source])
@@ -109,8 +110,8 @@ def test_chat_within_quota_streams_answer(client, monkeypatch):
 
 def test_upload_document_quota_returns_429(client, monkeypatch):
     monkeypatch.setattr(store, "count_owned_documents", lambda owner_id: 3)
-    monkeypatch.setattr(store, "add_document", fail)
-    monkeypatch.setattr(main, "chunk_pdf", fail)
+    monkeypatch.setattr(jobs, "create_queued_document", fail)
+    monkeypatch.setattr(main, "get_storage", fail)
     login(GUEST)
 
     response = client.post("/upload", files={"file": ("a.pdf", b"%PDF-1.4", "application/pdf")})
@@ -124,20 +125,16 @@ def test_upload_document_quota_returns_429(client, monkeypatch):
 
 def test_upload_sets_owner(client, monkeypatch):
     monkeypatch.setattr(store, "count_owned_documents", lambda owner_id: 19)
-    monkeypatch.setattr(main, "chunk_pdf", lambda data, size, overlap: [SimpleNamespace(page=1, text="t")])
-    monkeypatch.setattr(main, "embed_texts", lambda texts: [[0.0] * 384 for _ in texts])
-    added = []
-
-    def add_document(doc_id, name, chunks, is_sample=False, owner_id=None):
-        added.append({"name": name, "is_sample": is_sample, "owner_id": owner_id})
-
-    monkeypatch.setattr(store, "add_document", add_document)
+    monkeypatch.setattr(main, "inspect_pdf", lambda data, max_pages: 1)
+    monkeypatch.setattr(main, "get_storage", lambda: MemoryStorage())
+    created = []
+    monkeypatch.setattr(jobs, "create_queued_document", lambda *args: created.append(args))
     login(MEMBER)
 
     response = client.post("/upload", files={"file": ("a.pdf", b"%PDF-1.4", "application/pdf")})
 
-    assert response.status_code == 200
-    assert added == [{"name": "a.pdf", "is_sample": False, "owner_id": "member-1"}]
+    assert response.status_code == 202
+    assert [(c[1], c[2]) for c in created] == [("a.pdf", "member-1")]
 
 
 def test_member_quota_sentences_do_not_ask_to_sign_in():
@@ -154,6 +151,7 @@ def test_chat_burst_limit_is_per_user(client, monkeypatch):
     from fastapi import Request
 
     monkeypatch.setattr(store, "visible_document_ids", lambda owner_id, doc_ids: set(doc_ids))
+    monkeypatch.setattr(store, "document_statuses", lambda owner_id, doc_ids: {d: "ready" for d in doc_ids})
     monkeypatch.setattr(store, "record_question", lambda user_id, day: 1)
     monkeypatch.setattr(main, "retrieve", lambda question, doc_ids: [])
 
