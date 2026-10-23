@@ -6,7 +6,7 @@ fastembed==0.9.0
 psycopg[binary,pool]==3.2.3
 pgvector==0.3.6
 groq==0.13.1
-slowapi==0.1.9
+slowapi==0.1.10
 pydantic-settings==2.7.0
 httpx==0.28.1
 pyjwt[crypto]==2.15.1
