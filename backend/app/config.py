@@ -22,6 +22,12 @@ class Settings(BaseSettings):
     guest_daily_questions: int = 20
     user_max_documents: int = 20
     user_daily_questions: int = 100
+    # S3-compatible storage for original PDFs; empty means disabled
+    storage_endpoint: str = ""
+    storage_region: str = ""
+    storage_bucket: str = ""
+    storage_access_key_id: str = ""
+    storage_secret_access_key: str = ""
 
 
 settings = Settings()
