@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Doc, listDocs, uploadDoc } from "@/lib/api";
-import { isReady, mergeDocs, needsPolling, nextSelection } from "@/lib/docs";
+import { Doc, deleteDoc, listDocs, uploadDoc } from "@/lib/api";
+import { isReady, mergeDocs, needsPolling, nextSelection, withoutDoc } from "@/lib/docs";
 
 type Report = (message: string | null) => void;
 
@@ -106,10 +106,29 @@ export function useDocuments(report: Report) {
     }
   }
 
+  async function remove(id: string) {
+    report(null);
+    try {
+      await deleteDoc(id);
+      // requests started before this point may still list the doc, so ignore them
+      seqRef.current++;
+      awaitingRef.current.delete(id);
+      heldRef.current.delete(id);
+      const next = withoutDoc(docsRef.current, id);
+      docsRef.current = next;
+      setDocs(next);
+      const sel = selectedRef.current.filter((x) => x !== id);
+      selectedRef.current = sel;
+      setSelected(sel);
+    } catch (e) {
+      report(e instanceof Error ? e.message : "Could not remove the document");
+    }
+  }
+
   const chatIds = selected.filter((id) => docs.some((d) => d.id === id && isReady(d)));
 
   const toggle = (id: string) =>
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
-  return { docs, loading: docsLoading, selected, chatIds, uploading, toggle, upload: onUpload };
+  return { docs, loading: docsLoading, selected, chatIds, uploading, toggle, upload: onUpload, remove };
 }

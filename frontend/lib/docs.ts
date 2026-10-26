@@ -4,6 +4,15 @@ export function isReady(doc: Doc): boolean {
   return doc.status === "ready";
 }
 
+// Samples are shared, and queued or processing documents are still being worked on.
+export function isRemovable(doc: Doc): boolean {
+  return !doc.is_sample && (doc.status === "ready" || doc.status === "failed");
+}
+
+export function withoutDoc(docs: Doc[], id: string): Doc[] {
+  return docs.filter((d) => d.id !== id);
+}
+
 // Queued and processing documents will change on their own; ready and failed ones will not.
 export function needsPolling(docs: Doc[]): boolean {
   return docs.some((d) => d.status === "queued" || d.status === "processing");

@@ -10,7 +10,7 @@ import SourceSheet from "./SourceSheet";
 export default function DocuChat() {
   const [question, setQuestion] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const { docs, loading, selected, chatIds, uploading, toggle, upload } = useDocuments(setError);
+  const { docs, loading, selected, chatIds, uploading, toggle, upload, remove } = useDocuments(setError);
   const { messages, busy, activeSource, setActiveSource, ask } = useChat(chatIds, setError);
 
   const noDocSelected = chatIds.length === 0;
@@ -28,6 +28,7 @@ export default function DocuChat() {
         toggle={toggle}
         uploading={uploading}
         onUpload={upload}
+        onRemove={remove}
       />
       <ChatPanel
         messages={messages}

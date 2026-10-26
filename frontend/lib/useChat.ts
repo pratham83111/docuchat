@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Source, streamChat } from "@/lib/api";
+import { ModelInfo, Source, streamChat } from "@/lib/api";
 
 type Report = (message: string | null) => void;
 
-export type Message = { role: "user" | "assistant"; text: string; sources?: Source[] };
+export type Message = { role: "user" | "assistant"; text: string; sources?: Source[]; model?: ModelInfo };
 
 export function useChat(chatIds: string[], report: Report) {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -24,6 +24,7 @@ export function useChat(chatIds: string[], report: Report) {
       try {
         await streamChat(q, chatIds, {
           onSources: (sources) => patchLast((msg) => ({ ...msg, sources })),
+          onModel: (model) => patchLast((msg) => ({ ...msg, model })),
           onToken: (token) => patchLast((msg) => ({ ...msg, text: msg.text + token })),
         });
       } catch (e) {

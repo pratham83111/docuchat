@@ -1,5 +1,6 @@
 import { Doc } from "@/lib/api";
-import { isReady } from "@/lib/docs";
+import { useState } from "react";
+import { isReady, isRemovable } from "@/lib/docs";
 
 export default function DocumentSidebar({
   docs,
@@ -8,6 +9,7 @@ export default function DocumentSidebar({
   toggle,
   uploading,
   onUpload,
+  onRemove,
 }: {
   docs: Doc[];
   docsLoading: boolean;
@@ -15,7 +17,10 @@ export default function DocumentSidebar({
   toggle: (id: string) => void;
   uploading: boolean;
   onUpload: (file: File | undefined) => void;
+  onRemove: (id: string) => Promise<void>;
 }) {
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+
   return (
     <aside aria-label="Documents" className="space-y-4">
       <h2 className="text-sm font-semibold">Documents</h2>
@@ -43,6 +48,40 @@ export default function DocumentSidebar({
                 )}
               </span>
             </label>
+            {isRemovable(d) &&
+              (confirmingId === d.id ? (
+                <div className="flex items-center gap-3 px-2 pb-1 pl-[2.125rem] text-xs">
+                  <span className="text-ink-soft">Remove this document?</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmingId(null);
+                      void onRemove(d.id);
+                    }}
+                    className="font-medium text-danger underline underline-offset-2"
+                  >
+                    Remove
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingId(null)}
+                    className="text-ink-soft underline underline-offset-2 hover:text-ink"
+                  >
+                    Keep
+                  </button>
+                </div>
+              ) : (
+                <div className="px-2 pb-1 pl-[2.125rem]">
+                  <button
+                    type="button"
+                    aria-label={`Remove ${d.name}`}
+                    onClick={() => setConfirmingId(d.id)}
+                    className="text-xs text-ink-soft underline underline-offset-2 hover:text-ink"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
           </li>
         ))}
         {docsLoading && <li className="px-2 text-sm text-ink-soft">Loading documents…</li>}

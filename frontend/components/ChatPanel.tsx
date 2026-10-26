@@ -83,6 +83,11 @@ export default function ChatPanel({
                   ) : (
                     <p className="font-sans text-sm text-ink-soft">Reading your documents…</p>
                   )}
+                  {m.text && m.model?.fallback && (
+                    <p className="mt-3 font-sans text-xs text-ink-soft">
+                      Answered by a backup model ({m.model.name}) because the main one is busy.
+                    </p>
+                  )}
                   {m.text && m.sources && m.sources.length > 0 && (
                     <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 font-sans text-sm text-ink-soft">
                       {visibleSources(m.sources, m.text).map((s) => (
