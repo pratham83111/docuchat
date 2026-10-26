@@ -3,6 +3,8 @@
 Offline: the store, retrieval and generation are faked."""
 import json
 
+import groq
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -63,6 +65,32 @@ def test_chat_returns_503_and_refunds_when_all_models_fail(client, monkeypatch):
     assert response.status_code == 503
     assert response.json()["detail"] == (
         "The answer service is busy right now. Please try again in a few minutes.")
+    assert len(recorded) == 1
+    assert refunded == recorded
+    assert refunded[0][0] == "member-1"
+
+
+def test_chat_refunds_when_model_fails_without_fallback(client, monkeypatch):
+    recorded, refunded = [], []
+
+    def record_question(user_id, day):
+        recorded.append((user_id, day))
+        return 1
+
+    def stream_answer(question, sources):
+        request = httpx.Request("POST", "https://example.test")
+        raise groq.AuthenticationError(
+            "bad key", response=httpx.Response(401, request=request), body=None)
+
+    monkeypatch.setattr(store, "record_question", record_question)
+    monkeypatch.setattr(store, "refund_question", lambda user_id, day: refunded.append((user_id, day)))
+    monkeypatch.setattr(main, "retrieve", lambda question, doc_ids: [SOURCE])
+    monkeypatch.setattr(main, "stream_answer", stream_answer)
+
+    with TestClient(main.app, raise_server_exceptions=False) as lenient:
+        response = lenient.post("/chat", json=BODY)
+
+    assert response.status_code == 500
     assert len(recorded) == 1
     assert refunded == recorded
     assert refunded[0][0] == "member-1"

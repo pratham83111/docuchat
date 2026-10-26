@@ -163,6 +163,10 @@ def chat(request: Request, body: ChatRequest, user: AuthUser = Depends(current_u
         # nothing was answered, so the question does not count against today's quota
         store.refund_question(user.id, today)
         raise HTTPException(503, BUSY_MESSAGE)
+    except Exception:
+        # a server-side fault (e.g. a bad API key) must not use up the user's quota
+        store.refund_question(user.id, today)
+        raise
 
     def events():
         try:
