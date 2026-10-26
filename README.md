@@ -82,7 +82,7 @@ The worker runs whenever storage is configured; set `WORKER_ENABLED=false` to tu
 
 ### Removing documents
 
-Each of your documents has a "Remove" button in the document list, with a confirmation before anything is deleted. Only documents that are ready or failed can be removed; one that is still processing cannot (the API answers 409). The sample papers cannot be removed. Removing a document deletes its passages, its processing job and the stored original PDF in the bucket, and frees its place in your document limit.
+Each of your documents has a "Remove" button in the document list, with a confirmation before anything is deleted. Only documents that are ready or failed can be removed; one that is still processing cannot (the API answers 409). The sample papers cannot be removed. Removing a document deletes its passages, its processing job and the stored original PDF in the bucket, and frees its place in your document limit if it was a ready document. If the stored file cannot be deleted right after the document is removed, the database entry is already gone and the orphaned file is only logged for later cleanup.
 
 ### Run with Docker
 
