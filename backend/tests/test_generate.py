@@ -170,6 +170,20 @@ def test_all_models_failing_raises_models_unavailable():
     assert client.calls == ["main", "backup"]
 
 
+def test_falls_back_when_the_stream_breaks_before_the_first_token():
+    client = FakeClient({
+        "main": [httpx.ReadError("connection dropped")],
+        "backup": ["Hel", "lo"],
+    })
+
+    choice, tokens = stream_answer("q?", SOURCES, models=["main", "backup"], client=client)
+
+    assert choice == ModelChoice("backup", True)
+    assert choice.is_fallback is True
+    assert "".join(tokens) == "Hello"
+    assert client.calls == ["main", "backup"]
+
+
 def test_failure_after_first_token_is_not_retried():
     client = FakeClient({
         "main": ["partial", status_error(groq.RateLimitError, 429)],

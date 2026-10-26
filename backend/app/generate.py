@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 import groq
+import httpx
 from groq import Groq
 
 from .config import settings
@@ -26,6 +27,9 @@ FALLBACK_ERRORS = (
     groq.APIConnectionError,  # includes APITimeoutError
     groq.InternalServerError,
     groq.NotFoundError,
+    # the SDK wraps errors while sending, not while reading the body: a drop before the first
+    # token surfaces as a raw httpx error
+    httpx.TransportError,
 )
 
 
