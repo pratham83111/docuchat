@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Doc } from "./api";
-import { isReady, mergeDocs, needsPolling, nextSelection } from "./docs";
+import { isReady, isRemovable, mergeDocs, needsPolling, nextSelection, withoutDoc } from "./docs";
 
 function doc(status: Doc["status"]): Doc {
   return { id: status, name: `${status}.pdf`, is_sample: false, status, error: null };
@@ -72,5 +72,25 @@ describe("nextSelection", () => {
   it("never keeps or adds a failed doc", () => {
     const r = nextSelection(["b"], [named("b", "failed")], new Set(["b"]));
     expect(r.selected).toEqual([]);
+  });
+});
+
+describe("isRemovable", () => {
+  it("is false for samples, queued and processing documents", () => {
+    expect(isRemovable({ ...doc("ready"), is_sample: true })).toBe(false);
+    expect(isRemovable(doc("queued"))).toBe(false);
+    expect(isRemovable(doc("processing"))).toBe(false);
+  });
+
+  it("is true for ready and failed documents that are not samples", () => {
+    expect(isRemovable(doc("ready"))).toBe(true);
+    expect(isRemovable(doc("failed"))).toBe(true);
+  });
+});
+
+describe("withoutDoc", () => {
+  it("removes by id and keeps the order of the rest", () => {
+    const list = [named("a", "ready"), named("b", "ready"), named("c", "failed")];
+    expect(withoutDoc(list, "b").map((d) => d.id)).toEqual(["a", "c"]);
   });
 });

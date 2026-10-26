@@ -1,4 +1,14 @@
-from app.generate import SYSTEM_PROMPT, build_context
+from types import SimpleNamespace
+
+import groq
+import httpx
+import pytest
+
+from app import generate
+from app.config import settings
+from app.generate import (
+    SYSTEM_PROMPT, ModelChoice, ModelsUnavailable, answer, build_context, model_chain, stream_answer,
+)
 
 
 def test_build_context_wraps_passages_in_document_tags():
@@ -29,3 +39,181 @@ def test_build_context_escapes_doc_name_attribute():
     assert ctx.count("</document>") == 1
     assert ctx.endswith("</document>")
     assert 'source="x"' not in ctx
+
+
+# --- model fallback chain (offline: fake Groq clients) ---
+
+SOURCES = [{"doc_name": "a.pdf", "page": 1, "text": "alpha"}]
+REQUEST = httpx.Request("POST", "https://example.test")
+
+
+def status_error(cls, status: int):
+    return cls("boom", response=httpx.Response(status, request=REQUEST), body=None)
+
+
+def event(content):
+    return SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=content))])
+
+
+class FakeClient:
+    """Exposes chat.completions.create; each model maps to a list of events or an exception.
+
+    An exception inside the list is raised while iterating, after the events before it."""
+
+    def __init__(self, behaviour: dict):
+        self.behaviour = behaviour
+        self.calls: list[str] = []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+    def create(self, *, model, messages, temperature, stream):
+        assert stream is True
+        self.calls.append(model)
+        result = self.behaviour[model]
+        if isinstance(result, BaseException):
+            raise result
+
+        def events():
+            for item in result:
+                if isinstance(item, BaseException):
+                    raise item
+                yield event(item)
+
+        return events()
+
+
+def test_model_chain_deduplicates_and_keeps_order(monkeypatch):
+    monkeypatch.setattr(settings, "groq_model", "main")
+    monkeypatch.setattr(settings, "llm_fallback_models", " backup , main,other,backup, ")
+
+    assert model_chain() == ["main", "backup", "other"]
+
+
+def test_falls_back_to_next_model_on_rate_limit():
+    client = FakeClient({
+        "main": status_error(groq.RateLimitError, 429),
+        "backup": ["Hel", None, "lo"],
+    })
+
+    choice, tokens = stream_answer("q?", SOURCES, models=["main", "backup"], client=client)
+
+    assert choice == ModelChoice("backup", True)
+    assert choice.is_fallback is True
+    assert "".join(tokens) == "Hello"
+    assert client.calls == ["main", "backup"]
+
+
+def test_primary_model_is_not_a_fallback():
+    client = FakeClient({"main": ["Hi"], "backup": ["no"]})
+
+    choice, tokens = stream_answer("q?", SOURCES, models=["main", "backup"], client=client)
+
+    assert choice == ModelChoice("main", False)
+    assert list(tokens) == ["Hi"]
+    assert client.calls == ["main"]
+
+
+def test_falls_back_when_first_model_yields_nothing():
+    client = FakeClient({"main": [None, ""], "backup": ["ok"]})
+
+    choice, tokens = stream_answer("q?", SOURCES, models=["main", "backup"], client=client)
+
+    assert choice == ModelChoice("backup", True)
+    assert "".join(tokens) == "ok"
+
+
+@pytest.mark.parametrize("error", [
+    status_error(groq.NotFoundError, 404),
+    status_error(groq.InternalServerError, 503),
+    groq.APIConnectionError(request=REQUEST),
+    groq.APITimeoutError(request=REQUEST),
+], ids=["not_found", "server_error", "connection", "timeout"])
+def test_falls_back_on_not_found_and_server_error(error):
+    client = FakeClient({"main": error, "backup": ["ok"]})
+
+    choice, tokens = stream_answer("q?", SOURCES, models=["main", "backup"], client=client)
+
+    assert choice.name == "backup"
+    assert "".join(tokens) == "ok"
+
+
+def test_falls_back_when_failure_comes_before_first_token():
+    client = FakeClient({"main": [None, status_error(groq.RateLimitError, 429)], "backup": ["ok"]})
+
+    choice, tokens = stream_answer("q?", SOURCES, models=["main", "backup"], client=client)
+
+    assert choice.name == "backup"
+    assert "".join(tokens) == "ok"
+
+
+@pytest.mark.parametrize("error", [
+    status_error(groq.AuthenticationError, 401),
+    status_error(groq.BadRequestError, 400),
+], ids=["authentication", "bad_request"])
+def test_does_not_fall_back_on_authentication_error(error):
+    client = FakeClient({"main": error, "backup": ["ok"]})
+
+    with pytest.raises(type(error)):
+        stream_answer("q?", SOURCES, models=["main", "backup"], client=client)
+
+    assert client.calls == ["main"]
+
+
+def test_all_models_failing_raises_models_unavailable():
+    client = FakeClient({
+        "main": status_error(groq.RateLimitError, 429),
+        "backup": [],
+    })
+
+    with pytest.raises(ModelsUnavailable):
+        stream_answer("q?", SOURCES, models=["main", "backup"], client=client)
+
+    assert client.calls == ["main", "backup"]
+
+
+def test_falls_back_when_the_stream_breaks_before_the_first_token():
+    client = FakeClient({
+        "main": [httpx.ReadError("connection dropped")],
+        "backup": ["Hel", "lo"],
+    })
+
+    choice, tokens = stream_answer("q?", SOURCES, models=["main", "backup"], client=client)
+
+    assert choice == ModelChoice("backup", True)
+    assert choice.is_fallback is True
+    assert "".join(tokens) == "Hello"
+    assert client.calls == ["main", "backup"]
+
+
+def test_failure_after_first_token_is_not_retried():
+    client = FakeClient({
+        "main": ["partial", status_error(groq.RateLimitError, 429)],
+        "backup": ["ok"],
+    })
+
+    choice, tokens = stream_answer("q?", SOURCES, models=["main", "backup"], client=client)
+
+    assert choice == ModelChoice("main", False)
+    assert next(tokens) == "partial"
+    with pytest.raises(groq.RateLimitError):
+        next(tokens)
+    assert client.calls == ["main"]
+
+
+def test_answer_uses_only_primary_model(monkeypatch):
+    monkeypatch.setattr(settings, "groq_model", "main")
+    monkeypatch.setattr(settings, "llm_fallback_models", "backup")
+    client = FakeClient({"main": status_error(groq.RateLimitError, 429), "backup": ["ok"]})
+    monkeypatch.setattr(generate, "Groq", lambda api_key: client)
+
+    with pytest.raises(ModelsUnavailable):
+        answer("q?", SOURCES)
+
+    assert client.calls == ["main"]
+
+
+def test_answer_joins_primary_tokens(monkeypatch):
+    monkeypatch.setattr(settings, "groq_model", "main")
+    client = FakeClient({"main": ["a", "b"]})
+    monkeypatch.setattr(generate, "Groq", lambda api_key: client)
+
+    assert answer("q?", SOURCES) == "ab"

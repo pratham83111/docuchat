@@ -10,6 +10,7 @@ export type Doc = {
   status: DocStatus;
   error: string | null;
 };
+export type ModelInfo = { name: string; fallback: boolean };
 export type Source = { n: number; doc_name: string; page: number; text: string };
 
 export type EvalResults = {
@@ -67,6 +68,14 @@ export async function uploadDoc(file: File): Promise<{ id: string; name: string;
   return res.json();
 }
 
+// Resolves on 204, and on 404 (already removed, e.g. a double click). Other failures carry a
+// sentence in `detail`.
+export async function deleteDoc(id: string): Promise<void> {
+  const res = await apiFetch(`/documents/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (res.status === 404) return;
+  if (!res.ok) throw new Error(await errorMessage(res));
+}
+
 export async function getEval(): Promise<EvalResults | null> {
   const res = await fetch(`${API_URL}/eval`);
   if (res.status === 404) return null;
@@ -76,6 +85,7 @@ export async function getEval(): Promise<EvalResults | null> {
 
 type ChatHandlers = {
   onSources: (sources: Source[]) => void;
+  onModel: (info: ModelInfo) => void;
   onToken: (token: string) => void;
 };
 
@@ -83,7 +93,7 @@ type ChatHandlers = {
 export async function streamChat(
   question: string,
   docIds: string[],
-  { onSources, onToken }: ChatHandlers,
+  { onSources, onModel, onToken }: ChatHandlers,
   signal?: AbortSignal,
 ): Promise<void> {
   const res = await apiFetch("/chat", {
@@ -108,7 +118,9 @@ export async function streamChat(
       const data = /^data: (.*)$/m.exec(raw)?.[1];
       if (!event || data === undefined) continue;
       if (event === "sources") onSources(JSON.parse(data));
+      else if (event === "model") onModel(JSON.parse(data));
       else if (event === "token") onToken(JSON.parse(data));
+      else if (event === "error") throw new Error(JSON.parse(data));
     }
   }
 }

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const tokenCache = vi.hoisted(() => ({ get: vi.fn<() => Promise<string>>(), clear: vi.fn() }));
 vi.mock("./auth-client", () => ({ tokenCache }));
 
-import { apiFetch, listDocs } from "./api";
+import { apiFetch, deleteDoc, listDocs, streamChat } from "./api";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -79,5 +79,80 @@ describe("error messages", () => {
     fetchMock.mockResolvedValue(Response.json({ error: "Rate limit exceeded: 10 per 1 minute" }, { status: 429 }));
 
     await expect(listDocs()).rejects.toThrow("Rate limit reached. Please try again later.");
+  });
+});
+
+describe("deleteDoc", () => {
+  it("sends DELETE to the encoded id", async () => {
+    tokenCache.get.mockResolvedValue("token");
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+    await deleteDoc("a/b c");
+
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/documents\/a%2Fb%20c$/);
+    expect(fetchMock.mock.calls[0][1]?.method).toBe("DELETE");
+  });
+
+  it("treats a 404 as already removed", async () => {
+    tokenCache.get.mockResolvedValue("token");
+    fetchMock.mockResolvedValue(Response.json({ detail: "Document not found" }, { status: 404 }));
+
+    await expect(deleteDoc("x")).resolves.toBeUndefined();
+  });
+
+  it("still throws on 403", async () => {
+    tokenCache.get.mockResolvedValue("token");
+    const detail = "Sample documents cannot be removed.";
+    fetchMock.mockResolvedValue(Response.json({ detail }, { status: 403 }));
+
+    await expect(deleteDoc("x")).rejects.toThrow(detail);
+  });
+
+  it("throws the backend detail on 409", async () => {
+    tokenCache.get.mockResolvedValue("token");
+    const detail = "This document is still processing.";
+    fetchMock.mockResolvedValue(Response.json({ detail }, { status: 409 }));
+
+    await expect(deleteDoc("x")).rejects.toThrow(detail);
+  });
+});
+
+function sse(...events: [string, unknown][]): Response {
+  const text = events.map(([name, data]) => `event: ${name}\n` + `data: ${JSON.stringify(data)}\n\n`).join("");
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(text));
+      controller.close();
+    },
+  });
+  return new Response(body, { status: 200 });
+}
+
+function handlers() {
+  return { onSources: vi.fn(), onModel: vi.fn(), onToken: vi.fn() };
+}
+
+describe("streamChat", () => {
+  it("calls onModel with the model event", async () => {
+    tokenCache.get.mockResolvedValue("token");
+    fetchMock.mockResolvedValue(
+      sse(["sources", []], ["model", { name: "backup-1", fallback: true }], ["token", "Hi"], ["done", {}]),
+    );
+    const h = handlers();
+
+    await streamChat("q", ["d"], h);
+
+    expect(h.onModel).toHaveBeenCalledWith({ name: "backup-1", fallback: true });
+    expect(h.onToken).toHaveBeenCalledWith("Hi");
+  });
+
+  it("throws when the stream sends an error event", async () => {
+    tokenCache.get.mockResolvedValue("token");
+    const msg = "The answer stopped unexpectedly. Please try again.";
+    fetchMock.mockResolvedValue(sse(["token", "Hi"], ["error", msg], ["done", {}]));
+    const h = handlers();
+
+    await expect(streamChat("q", ["d"], h)).rejects.toThrow(msg);
+    expect(h.onToken).toHaveBeenCalledWith("Hi");
   });
 });

@@ -88,6 +88,30 @@ def test_record_question_is_atomic_under_concurrency(db, monkeypatch):
     assert stored == (threads,)
 
 
+def test_refund_question_never_goes_below_zero(db):
+    store.record_question("u1", TODAY)
+    store.record_question("u1", TODAY)
+    store.record_question("u2", TODAY)
+
+    counts = []
+    for _ in range(3):
+        store.refund_question("u1", TODAY)
+        with psycopg.connect(db) as conn:
+            counts.append(conn.execute(
+                "SELECT questions FROM usage_daily WHERE user_id = 'u1' AND day = %s", (TODAY,)
+            ).fetchone()[0])
+
+    assert counts == [1, 0, 0]
+    # a refund for a day with no row creates nothing, and other users are untouched
+    store.refund_question("u3", TODAY)
+    with psycopg.connect(db) as conn:
+        usage = conn.execute(
+            "SELECT user_id, questions FROM usage_daily ORDER BY user_id").fetchall()
+    assert usage == [("u1", 0), ("u2", 1)]
+    # the next question after refunds counts from zero again
+    assert store.record_question("u1", TODAY) == 1
+
+
 def test_transfer_guest_data_moves_docs_and_merges_usage(db):
     store.add_document("g1", "G1.pdf", CHUNK, owner_id="guest")
     store.add_document("g2", "G2.pdf", CHUNK, owner_id="guest")

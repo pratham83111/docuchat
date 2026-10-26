@@ -101,6 +101,16 @@ def record_question(user_id: str, day: date) -> int:
     return row[0]
 
 
+def refund_question(user_id: str, day: date) -> None:
+    """Give back one question for this user and UTC day (never below zero)."""
+    with pool().connection() as conn:
+        conn.execute(
+            """UPDATE usage_daily SET questions = GREATEST(questions - 1, 0)
+               WHERE user_id = %s AND day = %s""",
+            (user_id, day),
+        )
+
+
 def vector_search(embedding: list[float], doc_ids: list[str], limit: int) -> list[dict]:
     with pool().connection() as conn:
         # Keep scanning the HNSW index until enough rows pass the doc_id filter (pgvector >= 0.8),
@@ -156,3 +166,30 @@ def replace_sample_document(doc_id: str, name: str,
                 "INSERT INTO chunks (doc_id, page, text, embedding) VALUES (%s, %s, %s, %s)",
                 [(doc_id, page, text, emb) for page, text, emb in chunks],
             )
+
+
+def get_visible_document(owner_id: str, doc_id: str) -> dict | None:
+    """A sample or one of the owner's documents, or None (missing or someone else's)."""
+    with pool().connection() as conn:
+        row = conn.execute(
+            f"SELECT id, status, is_sample, storage_key FROM documents WHERE id = %s AND {_VISIBLE}",
+            (doc_id, owner_id),
+        ).fetchone()
+    if row is None:
+        return None
+    return {"id": row[0], "status": row[1], "is_sample": row[2], "storage_key": row[3]}
+
+
+def delete_owned_document(owner_id: str, doc_id: str) -> tuple[bool, str | None]:
+    """Delete one of the owner's finished documents (chunks and jobs cascade).
+
+    Returns (True, storage_key) on success and (False, None) when nothing matched: the document is
+    missing, not the owner's, a sample, or still queued or processing.
+    """
+    with pool().connection() as conn:
+        row = conn.execute(
+            "DELETE FROM documents WHERE id = %s AND owner_id = %s AND NOT is_sample "
+            "AND status IN ('ready', 'failed') RETURNING storage_key",
+            (doc_id, owner_id),
+        ).fetchone()
+    return (False, None) if row is None else (True, row[0])
