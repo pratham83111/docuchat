@@ -93,6 +93,21 @@ describe("deleteDoc", () => {
     expect(fetchMock.mock.calls[0][1]?.method).toBe("DELETE");
   });
 
+  it("treats a 404 as already removed", async () => {
+    tokenCache.get.mockResolvedValue("token");
+    fetchMock.mockResolvedValue(Response.json({ detail: "Document not found" }, { status: 404 }));
+
+    await expect(deleteDoc("x")).resolves.toBeUndefined();
+  });
+
+  it("still throws on 403", async () => {
+    tokenCache.get.mockResolvedValue("token");
+    const detail = "Sample documents cannot be removed.";
+    fetchMock.mockResolvedValue(Response.json({ detail }, { status: 403 }));
+
+    await expect(deleteDoc("x")).rejects.toThrow(detail);
+  });
+
   it("throws the backend detail on 409", async () => {
     tokenCache.get.mockResolvedValue("token");
     const detail = "This document is still processing.";

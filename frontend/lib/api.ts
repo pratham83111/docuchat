@@ -68,9 +68,11 @@ export async function uploadDoc(file: File): Promise<{ id: string; name: string;
   return res.json();
 }
 
-// Resolves on 204. Failures (404, 403, 409) carry a sentence in `detail`.
+// Resolves on 204, and on 404 (already removed, e.g. a double click). Other failures carry a
+// sentence in `detail`.
 export async function deleteDoc(id: string): Promise<void> {
   const res = await apiFetch(`/documents/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (res.status === 404) return;
   if (!res.ok) throw new Error(await errorMessage(res));
 }
 
