@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -128,6 +128,34 @@ async def upload(request: Request, file: UploadFile = File(...),
             log.warning("storage cleanup failed: %s", type(e).__name__)
         raise
     return {"id": doc_id, "name": file.filename, "status": "queued"}
+
+
+PROCESSING_MESSAGE = "This document is still being processed. Try again in a moment."
+
+
+@app.delete("/documents/{doc_id}", status_code=204)
+@limiter.limit("30/hour")
+def delete_document(request: Request, doc_id: str, user: AuthUser = Depends(current_user)):
+    doc = store.get_visible_document(user.id, doc_id)
+    if doc is None:
+        # another user's document looks exactly like a missing one
+        raise HTTPException(404, "Document not found")
+    if doc["is_sample"]:
+        raise HTTPException(403, "Sample documents cannot be removed.")
+    if doc["status"] in ("queued", "processing"):
+        raise HTTPException(409, PROCESSING_MESSAGE)
+    deleted, key = store.delete_owned_document(user.id, doc_id)
+    if not deleted:
+        # the document changed state between the check and the delete
+        raise HTTPException(409, PROCESSING_MESSAGE)
+    storage = get_storage()
+    if key and storage is not None:
+        try:
+            storage.delete(key)
+        except StorageError as e:
+            # the row is gone already; an orphaned object is harmless. Log the class only.
+            log.warning("storage delete failed for document %s: %s", doc_id, type(e).__name__)
+    return Response(status_code=204)
 
 
 @app.post("/chat")
