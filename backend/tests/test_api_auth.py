@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from app import jobs, main, store
 from app.auth import AuthUser, current_user
+from app.generate import ModelChoice
 from app.storage import MemoryStorage
 
 GUEST = AuthUser(id="guest-1", is_anonymous=True)
@@ -99,7 +100,8 @@ def test_chat_within_quota_streams_answer(client, monkeypatch):
     monkeypatch.setattr(store, "record_question", lambda user_id, day: 100)
     source = {"id": 1, "doc_id": "mine", "doc_name": "Mine.pdf", "page": 1, "text": "t"}
     monkeypatch.setattr(main, "retrieve", lambda question, doc_ids: [source])
-    monkeypatch.setattr(main, "stream_answer", lambda question, sources: iter(["Hello"]))
+    monkeypatch.setattr(main, "stream_answer", lambda question, sources: (
+        ModelChoice("model-x", False), iter(["Hello"])))
     login(MEMBER)
 
     response = client.post("/chat", json={"question": "hi?", "doc_ids": ["mine"]})

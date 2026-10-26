@@ -101,6 +101,16 @@ def record_question(user_id: str, day: date) -> int:
     return row[0]
 
 
+def refund_question(user_id: str, day: date) -> None:
+    """Give back one question for this user and UTC day (never below zero)."""
+    with pool().connection() as conn:
+        conn.execute(
+            """UPDATE usage_daily SET questions = GREATEST(questions - 1, 0)
+               WHERE user_id = %s AND day = %s""",
+            (user_id, day),
+        )
+
+
 def vector_search(embedding: list[float], doc_ids: list[str], limit: int) -> list[dict]:
     with pool().connection() as conn:
         # Keep scanning the HNSW index until enough rows pass the doc_id filter (pgvector >= 0.8),

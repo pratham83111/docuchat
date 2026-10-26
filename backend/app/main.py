@@ -16,7 +16,7 @@ from slowapi.util import get_remote_address
 from . import jobs, store
 from .auth import AuthUser, current_user
 from .config import settings
-from .generate import stream_answer
+from .generate import ModelsUnavailable, stream_answer
 from .ingest import PdfRejected, inspect_pdf
 from .quotas import documents_message, limits_for, questions_message
 from .retrieve import retrieve
@@ -24,6 +24,9 @@ from .storage import StorageError, document_key, get_storage
 from .worker import IngestWorker
 
 log = logging.getLogger(__name__)
+
+BUSY_MESSAGE = "The answer service is busy right now. Please try again in a few minutes."
+STOPPED_MESSAGE = "The answer stopped unexpectedly. Please try again."
 
 EVAL_RESULTS = Path(__file__).resolve().parent.parent / "eval" / "results.json"
 
@@ -136,22 +139,47 @@ def chat(request: Request, body: ChatRequest, user: AuthUser = Depends(current_u
     if any(status != "ready" for status in store.document_statuses(user.id, body.doc_ids).values()):
         raise HTTPException(409, "Some of the selected documents are not ready yet.")
     daily_questions = limits_for(user).daily_questions
-    if store.record_question(user.id, datetime.now(timezone.utc).date()) > daily_questions:
+    today = datetime.now(timezone.utc).date()
+    if store.record_question(user.id, today) > daily_questions:
         return _quota_error(
             "quota_questions", questions_message(user, daily_questions), daily_questions)
     sources = retrieve(body.question, body.doc_ids)
+    source_items = [
+        {"n": i, "doc_name": s["doc_name"], "page": s["page"], "text": s["text"]}
+        for i, s in enumerate(sources, start=1)
+    ]
+
+    if not sources:
+        def no_sources():
+            yield _sse("sources", source_items)
+            yield _sse("token", "I could not find anything relevant in the selected documents.")
+            yield _sse("done", "")
+
+        return StreamingResponse(no_sources(), media_type="text/event-stream")
+
+    try:
+        choice, tokens = stream_answer(body.question, sources)
+    except ModelsUnavailable:
+        # nothing was answered, so the question does not count against today's quota
+        store.refund_question(user.id, today)
+        raise HTTPException(503, BUSY_MESSAGE)
 
     def events():
-        yield _sse("sources", [
-            {"n": i, "doc_name": s["doc_name"], "page": s["page"], "text": s["text"]}
-            for i, s in enumerate(sources, start=1)
-        ])
-        if not sources:
-            yield _sse("token", "I could not find anything relevant in the selected documents.")
-        else:
-            for token in stream_answer(body.question, sources):
-                yield _sse("token", token)
-        yield _sse("done", "")
+        try:
+            yield _sse("sources", source_items)
+            yield _sse("model", {"name": choice.name, "fallback": choice.is_fallback})
+            try:
+                for token in tokens:
+                    yield _sse("token", token)
+            except Exception as e:
+                # the message can carry request details: log the class only
+                log.error("answer stream failed: %s", type(e).__name__)
+                yield _sse("error", STOPPED_MESSAGE)
+            yield _sse("done", "")
+        finally:
+            close = getattr(tokens, "close", None)
+            if close is not None:
+                close()
 
     return StreamingResponse(events(), media_type="text/event-stream")
 

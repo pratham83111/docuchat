@@ -14,6 +14,8 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
+import groq
+
 from .judge import Verdict, is_refusal, judge_answer
 from .metrics import reciprocal_rank, summarize_retrieval
 from .questions import Question, load_questions
@@ -187,8 +189,11 @@ def main(argv: list[str] | None = None) -> int:
             metadata=metadata,
             questions=questions,
             retrieve_fn=retrieve_fn,
+            # answer() reports a rate-limited or unreachable model as ModelsUnavailable
             answer_fn=lambda question, chunks: with_retry(
-                lambda: generate.answer(question, chunks)),
+                lambda: generate.answer(question, chunks),
+                retry_on=(groq.RateLimitError, groq.APIConnectionError,
+                          generate.ModelsUnavailable)),
             judge_fn=lambda q, answer, chunks: judge_answer(
                 q.question, q.reference, answer, chunks),
             k=settings.top_k,

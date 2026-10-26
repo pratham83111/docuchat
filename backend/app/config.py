@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     database_url: str = ""
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-120b"
+    # comma-separated models tried in order when the main one is unavailable
+    llm_fallback_models: str = "openai/gpt-oss-20b"
     judge_model: str = "qwen/qwen3.8-27b"
     allowed_origins: str = "http://localhost:3000"
     max_upload_mb: int = 10
