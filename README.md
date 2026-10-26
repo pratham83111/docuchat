@@ -53,6 +53,8 @@ Run the evaluation. It only reads the database, and writes `backend/eval/results
 ./.venv/Scripts/python -m eval.run_eval
 ```
 
+The evaluation uses only the main model (`GROQ_MODEL`). It never falls back to a backup model, so every answer in the results comes from the model the results name; a rate-limited request is retried instead.
+
 Frontend (from `frontend/`):
 
 ```
@@ -77,6 +79,10 @@ An upload must be a text PDF of at most 10 MB and 100 pages (`MAX_UPLOAD_MB`, `M
 The worker runs whenever storage is configured; set `WORKER_ENABLED=false` to turn it off (the tests do).
 
 `requirements-dev.txt` adds the test tools on top of `requirements.txt`; the Docker image installs only `requirements.txt`. Run the backend tests with `./.venv/Scripts/python -m pytest`. Database tests run only when `TEST_DATABASE_URL` points at a throwaway Postgres with pgvector; they wipe that database's `public` schema and refuse to run against `DATABASE_URL`.
+
+### Removing documents
+
+Each of your documents has a "Remove" button in the document list, with a confirmation before anything is deleted. Only documents that are ready or failed can be removed; one that is still processing cannot (the API answers 409). The sample papers cannot be removed. Removing a document deletes its passages, its processing job and the stored original PDF in the bucket, and frees its place in your document limit.
 
 ### Run with Docker
 
@@ -144,6 +150,7 @@ Backend (`backend/.env`, never commit it):
 | `DATABASE_URL` | Postgres connection string. The database needs pgvector. |
 | `GROQ_API_KEY` | Key used to call the answer model and the judge model on Groq. |
 | `GROQ_MODEL` | Model that writes the answers. |
+| `LLM_FALLBACK_MODELS` | Backup models on Groq, comma-separated, tried in order when the main model is rate-limited, unreachable or unavailable. Optional; default `openai/gpt-oss-20b`. |
 | `JUDGE_MODEL` | Model that grades the answers in the evaluation. |
 | `ALLOWED_ORIGINS` | Origins the API accepts requests from (CORS). |
 | `MAX_UPLOAD_MB` | Largest PDF the upload endpoint accepts. Default 10. |
@@ -188,6 +195,7 @@ Frontend (`frontend/.env.local`):
 - Text PDFs only. Scanned documents have no text layer and are not read.
 - Free-tier rate limits apply: besides the quotas above, the API limits each user to 10 uploads per hour and 10 questions per minute, and Groq's own free-tier limits apply on top.
 - Guest sessions are not limited per client. Anyone can create new guest sessions to get fresh quotas, and guests who stay inactive past the session lifetime leave their documents unreachable. Before the app is deployed publicly, add rate limiting on sign-in and an IP-based limit on the API, plus a cleanup job for old guests.
+- When the main model is busy, a backup model may answer instead. It can answer slightly differently, and its answers are not covered by the evaluation; the chat says when a backup model answered. If every model is unavailable, the question is not counted against the daily limit.
 - Only three sample papers are included.
 - The evaluation is 30 hand-written questions, so small differences between runs are noise.
 - Refusals are detected by phrase matching, so an unusual wording of "I don't know" can be missed.
