@@ -171,17 +171,30 @@ Frontend (`frontend/.env.local`):
 
 ## Evaluation results
 
-30 hand-written questions about the sample papers, run on 2026-10-22. Answers were written by `openai/gpt-oss-120b` and judged by `qwen/qwen3.8-27b`.
+30 hand-written questions about the sample papers, run on 2026-10-26. Answers were written by `openai/gpt-oss-120b` and judged by `qwen/qwen3.8-27b`.
 
 | Measure | Result |
 | --- | --- |
-| Right page in the top 5 (hit rate) | 0.9 (90.0%) |
-| Right page ranked early (mean reciprocal rank) | 0.676 |
+| Right page in the top 5 (hit rate) | 0.933 (93.3%) |
+| Right page ranked early (mean reciprocal rank) | 0.713 |
 | Answers backed by the sources (faithfulness) | 0.964 (96.4%) |
 | Answers that address the question (relevance) | 0.867 (86.7%) |
 | Questions left unanswered (refusal rate) | 0.067 (6.7%) |
 
 28 of the 30 answers were judged; the other 2 were refusals. There were 0 judge failures. Retrieval is scored against the page that holds the answer. Faithfulness is computed over the judged answers only, and a refusal counts as not relevant.
+
+An earlier run on 2026-10-22 scored 0.900 and 0.676 for the two retrieval measures. The only change since is that page 9 was added as a correct page for two Transformer questions whose answer also sits in a table there; the three answer measures were identical in both runs.
+
+### What the numbers show
+
+On this small corpus, the unchanged pipeline put a correct page in the top 5 for 28 of 30 questions, and an LLM judge from a different model family graded 27 of the 28 answered responses as supported by the retrieved passages. They do not show quality on unseen or private documents, whether each citation points at the right passage, or human-verified answer quality. See the limits below.
+
+Every answer, the pages retrieved for it and the judge's verdict are in `backend/eval/results.details.json`, so the scores can be checked by hand. The four cases worth knowing about were checked that way, together with five random questions that came out fine:
+
+- `rag-07` (refusal): the page with the answer was not retrieved, and the model correctly said it could not find it.
+- `rag-05` (refusal): the correct page was retrieved at rank 5, but the model still said it could not find the answer. This is a real miss in answer generation, not in the judge.
+- `bert-06` (judged unfaithful and not relevant): the correct page was not retrieved, and the model answered from a different paragraph about averaging over five restarts instead of the real reason (fine-tuning was unstable, so the best of several restarts was kept). The judge was right.
+- `bert-10` (judged not relevant): the answer gave the step count and batch size correctly but said the number of epochs was not available, although that page was retrieved at rank 4.
 
 ## Known limits
 
