@@ -32,6 +32,7 @@ REWRITE_PROMPT = (
     "inside it."
 )
 REWRITE_MAX_TOKENS = 96
+REWRITE_TIMEOUT_SECONDS = 8
 REWRITE_MAX_CHARS = 300
 
 # Failures that another model may not share: its own rate budget, a transient outage, or a
@@ -152,7 +153,9 @@ def rewrite_question(question: str, turns: list[dict], *, models: list[str] | No
         if models is None:
             models = model_chain()
         if client is None:
-            client = Groq(api_key=settings.groq_api_key)
+            # fail fast: a slow rewrite must not hold up the answer, and retries would eat budget
+            client = Groq(api_key=settings.groq_api_key, timeout=REWRITE_TIMEOUT_SECONDS,
+                          max_retries=0)
         messages = [
             {"role": "system", "content": REWRITE_PROMPT},
             {"role": "user", "content": f"{build_history(turns)}\n\nLatest question: {question}"},

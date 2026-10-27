@@ -342,3 +342,19 @@ def test_stream_answer_puts_history_before_the_question():
     plain = FakeClient({"main": ["ok"]})
     stream_answer("q?", SOURCES, models=["main"], client=plain)
     assert "<history>" not in plain.messages[0][-1]["content"]
+
+
+def test_rewrite_default_client_fails_fast_without_retries(monkeypatch):
+    created = {}
+
+    class FakeGroq:
+        def __init__(self, **kwargs):
+            created.update(kwargs)
+            raise RuntimeError("stop here")
+
+    monkeypatch.setattr(generate, "Groq", FakeGroq)
+
+    assert generate.rewrite_question("and the deposit?", turn("q?", "a."),
+                                     models=["main"]) == "and the deposit?"
+    assert created["max_retries"] == 0
+    assert created["timeout"] == generate.REWRITE_TIMEOUT_SECONDS

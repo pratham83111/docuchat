@@ -483,3 +483,12 @@ def test_save_failure_after_streaming_sends_error_event_and_keeps_the_answer(
     assert question not in caplog.text
     assert "Hello" not in caplog.text
     assert type(error).__name__ in caplog.text
+
+
+@pytest.mark.parametrize("question", ["   ", "\n\t "])
+def test_chat_rejects_a_blank_question_before_anything_is_counted(client, monkeypatch, question):
+    monkeypatch.setattr(store, "record_question", fail)
+
+    response = client.post("/chat", json={**BODY, "question": question})
+
+    assert response.status_code == 422

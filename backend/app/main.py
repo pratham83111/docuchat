@@ -75,6 +75,13 @@ class ChatRequest(BaseModel):
     # set only to continue an existing chat; a new chat's id always comes from the server
     conversation_id: str | None = Field(default=None, max_length=64)
 
+    @field_validator("question")
+    @classmethod
+    def question_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("question must not be blank")
+        return value
+
 
 class RenameRequest(BaseModel):
     title: str
