@@ -8,12 +8,12 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
-from . import jobs, store
+from . import conversations, jobs, store
 from .auth import AuthUser, current_user
 from .config import settings
 from .generate import ModelsUnavailable, stream_answer
@@ -68,6 +68,18 @@ app.add_middleware(
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
     doc_ids: list[str] = Field(min_length=1)
+
+
+class RenameRequest(BaseModel):
+    title: str
+
+    @field_validator("title")
+    @classmethod
+    def trimmed_title(cls, value: str) -> str:
+        value = value.strip()
+        if not 1 <= len(value) <= 80:
+            raise ValueError("Title must be 1 to 80 characters")
+        return value
 
 
 @app.get("/health")
@@ -155,6 +167,44 @@ def delete_document(request: Request, doc_id: str, user: AuthUser = Depends(curr
         except StorageError as e:
             # the row is gone already; an orphaned object is harmless. Log the class only.
             log.warning("storage delete failed for document %s: %s", doc_id, type(e).__name__)
+    return Response(status_code=204)
+
+
+CONVERSATION_NOT_FOUND = "Conversation not found"
+
+
+@app.get("/conversations")
+@limiter.limit("120/hour")
+def list_my_conversations(request: Request, user: AuthUser = Depends(current_user)):
+    return conversations.list_conversations(user.id)
+
+
+@app.get("/conversations/{conversation_id}")
+@limiter.limit("120/hour")
+def get_my_conversation(request: Request, conversation_id: str,
+                        user: AuthUser = Depends(current_user)):
+    conversation = conversations.get_conversation(user.id, conversation_id)
+    if conversation is None:
+        # another user's conversation looks exactly like a missing one
+        raise HTTPException(404, CONVERSATION_NOT_FOUND)
+    return conversation
+
+
+@app.patch("/conversations/{conversation_id}", status_code=204)
+@limiter.limit("60/hour")
+def rename_my_conversation(request: Request, conversation_id: str, body: RenameRequest,
+                           user: AuthUser = Depends(current_user)):
+    if not conversations.rename_conversation(user.id, conversation_id, body.title):
+        raise HTTPException(404, CONVERSATION_NOT_FOUND)
+    return Response(status_code=204)
+
+
+@app.delete("/conversations/{conversation_id}", status_code=204)
+@limiter.limit("60/hour")
+def delete_my_conversation(request: Request, conversation_id: str,
+                           user: AuthUser = Depends(current_user)):
+    if not conversations.delete_conversation(user.id, conversation_id):
+        raise HTTPException(404, CONVERSATION_NOT_FOUND)
     return Response(status_code=204)
 
 
