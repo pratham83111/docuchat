@@ -17,19 +17,26 @@ export function useChat(chatIds: string[], report: Report, onSaved: () => void) 
     const q = question.trim();
     if (!q || busy || chatIds.length === 0) return false;
     report(null);
+    // a pending open() must not land on top of this turn
+    loadSeqRef.current++;
     setActiveSource(null);
     setBusy(true);
     setMessages((m) => [...m, { role: "user", text: q }, { role: "assistant", text: "" }]);
     const patchLast = (fn: (msg: Message) => Message) =>
       setMessages((m) => [...m.slice(0, -1), fn(m[m.length - 1])]);
     // the answer streams on in the background; the caller only needs to know the question was sent
+    let startedNew = false;
     (async () => {
       try {
         await streamChat(
           q,
           chatIds,
           {
-            onConversation: (info) => setConversationId(info.id),
+            onConversation: (info) => {
+              // a new chat is saved only once its answer completes, so remember it may need undoing
+              startedNew = info.new;
+              setConversationId(info.id);
+            },
             onSources: (sources) => patchLast((msg) => ({ ...msg, sources })),
             onModel: (model) => patchLast((msg) => ({ ...msg, model })),
             onToken: (token) => patchLast((msg) => ({ ...msg, text: msg.text + token })),
@@ -38,6 +45,7 @@ export function useChat(chatIds: string[], report: Report, onSaved: () => void) 
         );
         onSaved();
       } catch (e) {
+        if (startedNew) setConversationId(null);
         report(e instanceof Error ? e.message : "Something went wrong");
         setMessages((m) => (m[m.length - 1]?.text === "" ? m.slice(0, -2) : m));
       } finally {
