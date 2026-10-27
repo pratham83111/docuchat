@@ -3,7 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const tokenCache = vi.hoisted(() => ({ get: vi.fn<() => Promise<string>>(), clear: vi.fn() }));
 vi.mock("./auth-client", () => ({ tokenCache }));
 
-import { apiFetch, deleteDoc, listDocs, streamChat } from "./api";
+import {
+  apiFetch,
+  deleteConversation,
+  deleteDoc,
+  getConversation,
+  listConversations,
+  listDocs,
+  renameConversation,
+  streamChat,
+} from "./api";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -129,7 +138,7 @@ function sse(...events: [string, unknown][]): Response {
 }
 
 function handlers() {
-  return { onSources: vi.fn(), onModel: vi.fn(), onToken: vi.fn() };
+  return { onConversation: vi.fn(), onSources: vi.fn(), onModel: vi.fn(), onToken: vi.fn() };
 }
 
 describe("streamChat", () => {
@@ -154,5 +163,71 @@ describe("streamChat", () => {
 
     await expect(streamChat("q", ["d"], h)).rejects.toThrow(msg);
     expect(h.onToken).toHaveBeenCalledWith("Hi");
+  });
+});
+
+describe("conversations", () => {
+  it("listConversations and getConversation call the right paths", async () => {
+    tokenCache.get.mockResolvedValue("token");
+    fetchMock.mockImplementation(async () => Response.json([]));
+
+    await listConversations();
+    await getConversation("a/b c");
+
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/conversations$/);
+    expect(fetchMock.mock.calls[1][0]).toMatch(/\/conversations\/a%2Fb%20c$/);
+  });
+
+  it("renameConversation sends PATCH with the title", async () => {
+    tokenCache.get.mockResolvedValue("token");
+    fetchMock.mockResolvedValue(Response.json({ id: "c1", title: "New" }));
+
+    await renameConversation("c1", "New");
+
+    const init = fetchMock.mock.calls[0][1];
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/conversations\/c1$/);
+    expect(init?.method).toBe("PATCH");
+    expect(JSON.parse(init?.body as string)).toEqual({ title: "New" });
+    expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
+  });
+
+  it("deleteConversation treats a 404 as already removed and throws on other errors", async () => {
+    tokenCache.get.mockResolvedValue("token");
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await deleteConversation("c1");
+    expect(fetchMock.mock.calls[0][1]?.method).toBe("DELETE");
+
+    fetchMock.mockResolvedValueOnce(Response.json({ detail: "Conversation not found" }, { status: 404 }));
+    await expect(deleteConversation("c1")).resolves.toBeUndefined();
+
+    fetchMock.mockResolvedValueOnce(Response.json({ detail: "Boom" }, { status: 500 }));
+    await expect(deleteConversation("c1")).rejects.toThrow("Boom");
+  });
+});
+
+describe("streamChat conversation", () => {
+  it("sends conversation_id when given and omits it otherwise", async () => {
+    tokenCache.get.mockResolvedValue("token");
+    fetchMock.mockImplementation(async () => sse(["done", {}]));
+
+    await streamChat("q", ["d"], handlers(), { conversationId: "c1" });
+    await streamChat("q", ["d"], handlers(), { conversationId: null });
+    await streamChat("q", ["d"], handlers());
+
+    const body = (i: number) => JSON.parse(fetchMock.mock.calls[i][1]?.body as string);
+    expect(body(0)).toEqual({ question: "q", doc_ids: ["d"], conversation_id: "c1" });
+    expect(body(1)).toEqual({ question: "q", doc_ids: ["d"] });
+    expect(body(2)).toEqual({ question: "q", doc_ids: ["d"] });
+  });
+
+  it("calls onConversation with the conversation event", async () => {
+    tokenCache.get.mockResolvedValue("token");
+    const info = { id: "c1", title: "Hello", new: true };
+    fetchMock.mockResolvedValue(sse(["conversation", info], ["token", "Hi"], ["done", {}]));
+    const h = handlers();
+
+    await streamChat("q", ["d"], h);
+
+    expect(h.onConversation).toHaveBeenCalledWith(info);
   });
 });

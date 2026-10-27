@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Doc } from "./api";
-import { isReady, isRemovable, mergeDocs, needsPolling, nextSelection, withoutDoc } from "./docs";
+import { isReady, isRemovable, mergeDocs, needsPolling, nextSelection, restoreSelection, withoutDoc } from "./docs";
 
 function doc(status: Doc["status"]): Doc {
   return { id: status, name: `${status}.pdf`, is_sample: false, status, error: null };
@@ -92,5 +92,12 @@ describe("withoutDoc", () => {
   it("removes by id and keeps the order of the rest", () => {
     const list = [named("a", "ready"), named("b", "ready"), named("c", "failed")];
     expect(withoutDoc(list, "b").map((d) => d.id)).toEqual(["a", "c"]);
+  });
+});
+
+describe("restoreSelection", () => {
+  it("keeps only existing ready documents in order", () => {
+    const list = [named("a", "ready"), named("b", "processing"), named("c", "ready"), named("d", "failed")];
+    expect(restoreSelection(list, ["c", "gone", "b", "a", "d"])).toEqual(["c", "a"]);
   });
 });
