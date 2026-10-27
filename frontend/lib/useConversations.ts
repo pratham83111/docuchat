@@ -39,14 +39,17 @@ export function useConversations(report: Report) {
     }
   }
 
-  async function remove(id: string) {
+  // Resolves true when the chat was deleted.
+  async function remove(id: string): Promise<boolean> {
     report(null);
     try {
       await deleteConversation(id);
       seqRef.current++;
       setItems((list) => list.filter((c) => c.id !== id));
+      return true;
     } catch (e) {
       report(e instanceof Error ? e.message : "Could not delete the chat");
+      return false;
     }
   }
 
