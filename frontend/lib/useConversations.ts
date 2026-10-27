@@ -13,14 +13,19 @@ export function useConversations(report: Report) {
   const [items, setItems] = useState<ConversationSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // A rename or delete bumps this, which makes a list request started before it stale.
-  const seqRef = useRef(0);
+  // Bumped by every list request, so only the newest one may apply its result.
+  const refreshSeqRef = useRef(0);
+  // Bumped by every rename or delete, so a list request started before one is stale.
+  const mutationSeqRef = useRef(0);
 
   const refresh = useCallback(async () => {
-    const seq = ++seqRef.current;
+    const seq = ++refreshSeqRef.current;
+    const mutation = mutationSeqRef.current;
     try {
       const list = await listConversations();
-      if (seq === seqRef.current) setItems(newestFirst(list));
+      if (seq === refreshSeqRef.current && mutation === mutationSeqRef.current) {
+        setItems(newestFirst(list));
+      }
     } catch (e) {
       report(e instanceof Error ? e.message : "Could not load your chats");
     } finally {
@@ -28,14 +33,17 @@ export function useConversations(report: Report) {
     }
   }, [report]);
 
-  async function rename(id: string, title: string) {
+  // Resolves true when the chat was renamed.
+  async function rename(id: string, title: string): Promise<boolean> {
     report(null);
     try {
       await renameConversation(id, title);
-      seqRef.current++;
+      mutationSeqRef.current++;
       setItems((list) => list.map((c) => (c.id === id ? { ...c, title } : c)));
+      return true;
     } catch (e) {
       report(e instanceof Error ? e.message : "Could not rename the chat");
+      return false;
     }
   }
 
@@ -44,7 +52,7 @@ export function useConversations(report: Report) {
     report(null);
     try {
       await deleteConversation(id);
-      seqRef.current++;
+      mutationSeqRef.current++;
       setItems((list) => list.filter((c) => c.id !== id));
       return true;
     } catch (e) {

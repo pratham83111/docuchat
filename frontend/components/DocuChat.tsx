@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { restoreSelection } from "@/lib/docs";
 import { useChat } from "@/lib/useChat";
 import { useConversations } from "@/lib/useConversations";
@@ -23,6 +23,14 @@ export default function DocuChat() {
     void refresh();
   }, [refresh]);
 
+  // the latest values, for code that resumes after an await
+  const currentIdRef = useRef<string | null>(null);
+  const busyRef = useRef(false);
+  useEffect(() => {
+    currentIdRef.current = chat.conversationId;
+    busyRef.current = busy;
+  });
+
   const noDocSelected = chatIds.length === 0;
 
   async function onAsk() {
@@ -30,13 +38,16 @@ export default function DocuChat() {
   }
 
   async function onOpenChat(id: string) {
+    // the saved document ids cannot be matched until the documents are known
+    if (loading) return;
     const ids = await chat.open(id);
     if (ids) select(restoreSelection(docs, ids));
   }
 
   async function onRemoveChat(id: string) {
-    const wasOpen = id === chat.conversationId;
-    if ((await conversations.remove(id)) && wasOpen) chat.reset();
+    if (!(await conversations.remove(id))) return;
+    // the user may have opened another chat or asked a question while the delete was pending
+    if (id === currentIdRef.current && !busyRef.current) chat.reset();
   }
 
   return (
@@ -46,6 +57,7 @@ export default function DocuChat() {
           items={conversations.items}
           loading={conversations.loading}
           busy={busy}
+          docsLoading={loading}
           activeId={chat.conversationId}
           onOpen={onOpenChat}
           onNew={chat.reset}

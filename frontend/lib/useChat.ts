@@ -23,7 +23,7 @@ export function useChat(chatIds: string[], report: Report, onSaved: () => void) 
     setBusy(true);
     setMessages((m) => [...m, { role: "user", text: q }, { role: "assistant", text: "" }]);
     const patchLast = (fn: (msg: Message) => Message) =>
-      setMessages((m) => [...m.slice(0, -1), fn(m[m.length - 1])]);
+      setMessages((m) => (m.length === 0 ? m : [...m.slice(0, -1), fn(m[m.length - 1])]));
     // the answer streams on in the background; the caller only needs to know the question was sent
     let startedNew = false;
     (async () => {
