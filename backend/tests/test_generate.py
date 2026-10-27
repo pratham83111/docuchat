@@ -270,9 +270,9 @@ class RewriteClient:
         self.calls: list[dict] = []
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
 
-    def create(self, *, model, messages, temperature, max_tokens):
+    def create(self, *, model, messages, temperature, max_tokens, extra_body=None):
         self.calls.append({"model": model, "messages": messages, "temperature": temperature,
-                           "max_tokens": max_tokens})
+                           "max_tokens": max_tokens, "extra_body": extra_body})
         result = self.behaviour[model]
         if isinstance(result, BaseException):
             raise result
@@ -297,7 +297,7 @@ def test_rewrite_uses_the_model_output_stripped_and_capped():
     assert result == "What is the deposit in the lease?"
     call = client.calls[0]
     assert call["temperature"] == 0
-    assert call["max_tokens"] == 96
+    assert call["max_tokens"] == generate.REWRITE_MAX_TOKENS
     prompt = "\n".join(m["content"] for m in call["messages"])
     assert ("Rewrite the user's latest question as one standalone search query that makes sense "
             "without the conversation. Reply with the query only.") in prompt
@@ -316,6 +316,9 @@ def test_rewrite_failure_falls_back_to_original_question():
     assert rewrite_question("and the deposit?", turns, models=["main", "backup"],
                             client=failing) == "and the deposit?"
     assert [c["model"] for c in failing.calls] == ["main", "backup"]
+    # reasoning models need a roomy cap and low effort, or the reply comes back empty
+    assert failing.calls[0]["max_tokens"] >= 256
+    assert failing.calls[0]["extra_body"] == {"reasoning_effort": "low"}
 
     empty = RewriteClient({"main": "   ", "backup": None})
     assert rewrite_question("and the deposit?", turns, models=["main", "backup"],

@@ -335,7 +335,7 @@ def eval_results():
 
 def _chat_title(question: str) -> str:
     """A new chat's title: the first question with whitespace collapsed, cut to 60 characters."""
-    return " ".join(question.split())[:TITLE_MAX_CHARS]
+    return " ".join(question.split())[:TITLE_MAX_CHARS].rstrip()
 
 
 def _quota_error(code: str, detail: str, limit: int) -> JSONResponse:
