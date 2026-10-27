@@ -2,7 +2,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app import jobs, main, store
+from app import conversations, jobs, main, store
 from app.auth import AuthUser, current_user
 from app.generate import ModelChoice
 from app.storage import MemoryStorage
@@ -15,6 +15,9 @@ MEMBER = AuthUser(id="member-1", is_anonymous=False)
 def client(monkeypatch):
     # startup must not touch a database
     monkeypatch.setattr(store, "init_schema", lambda: None)
+    # chats start new and saving is a no-op: no database
+    monkeypatch.setattr(conversations, "count_conversations", lambda owner_id: 0)
+    monkeypatch.setattr(conversations, "save_turn", lambda *args, **kwargs: None)
     main.limiter.reset()
     with TestClient(main.app) as test_client:
         yield test_client
@@ -100,7 +103,7 @@ def test_chat_within_quota_streams_answer(client, monkeypatch):
     monkeypatch.setattr(store, "record_question", lambda user_id, day: 100)
     source = {"id": 1, "doc_id": "mine", "doc_name": "Mine.pdf", "page": 1, "text": "t"}
     monkeypatch.setattr(main, "retrieve", lambda question, doc_ids: [source])
-    monkeypatch.setattr(main, "stream_answer", lambda question, sources: (
+    monkeypatch.setattr(main, "stream_answer", lambda question, sources, history="": (
         ModelChoice("model-x", False), iter(["Hello"])))
     login(MEMBER)
 

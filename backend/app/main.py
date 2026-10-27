@@ -16,9 +16,9 @@ from slowapi.util import get_remote_address
 from . import conversations, jobs, store
 from .auth import AuthUser, current_user
 from .config import settings
-from .generate import ModelsUnavailable, stream_answer
+from .generate import ModelsUnavailable, build_history, rewrite_question, stream_answer
 from .ingest import PdfRejected, inspect_pdf
-from .quotas import documents_message, limits_for, questions_message
+from .quotas import conversations_message, documents_message, limits_for, questions_message
 from .retrieve import retrieve
 from .storage import StorageError, document_key, get_storage
 from .worker import IngestWorker
@@ -27,6 +27,10 @@ log = logging.getLogger(__name__)
 
 BUSY_MESSAGE = "The answer service is busy right now. Please try again in a few minutes."
 STOPPED_MESSAGE = "The answer stopped unexpectedly. Please try again."
+NOT_SAVED_MESSAGE = "The answer could not be saved to your history."
+NO_SOURCES_MESSAGE = "I could not find anything relevant in the selected documents."
+CHAT_FULL_MESSAGE = "This chat is full. Start a new chat."
+TITLE_MAX_CHARS = 60
 
 EVAL_RESULTS = Path(__file__).resolve().parent.parent / "eval" / "results.json"
 
@@ -68,6 +72,8 @@ app.add_middleware(
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
     doc_ids: list[str] = Field(min_length=1)
+    # set only to continue an existing chat; a new chat's id always comes from the server
+    conversation_id: str | None = Field(default=None, max_length=64)
 
 
 class RenameRequest(BaseModel):
@@ -211,32 +217,69 @@ def delete_my_conversation(request: Request, conversation_id: str,
 @app.post("/chat")
 @limiter.limit("10/minute")
 def chat(request: Request, body: ChatRequest, user: AuthUser = Depends(current_user)):
-    # check access before counting, so a rejected request does not use up the quota
+    # check access and the chat before counting, so a rejected request does not use up the quota
     if store.visible_document_ids(user.id, body.doc_ids) != set(body.doc_ids):
         raise HTTPException(404, "Document not found")
     if any(status != "ready" for status in store.document_statuses(user.id, body.doc_ids).values()):
         raise HTTPException(409, "Some of the selected documents are not ready yet.")
-    daily_questions = limits_for(user).daily_questions
+    limits = limits_for(user)
+    if body.conversation_id is not None:
+        conversation = conversations.get_conversation(user.id, body.conversation_id)
+        if conversation is None:
+            # another user's conversation looks exactly like a missing one
+            raise HTTPException(404, CONVERSATION_NOT_FOUND)
+        if len(conversation["messages"]) >= settings.max_conversation_messages:
+            raise HTTPException(409, CHAT_FULL_MESSAGE)
+        conversation_id, title, is_new = conversation["id"], conversation["title"], False
+        turns = conversation["messages"]
+    else:
+        if conversations.count_conversations(user.id) >= limits.max_conversations:
+            return _quota_error("quota_conversations",
+                                conversations_message(limits.max_conversations),
+                                limits.max_conversations)
+        # a new chat's id never comes from the client
+        conversation_id, title, is_new = uuid.uuid4().hex, _chat_title(body.question), True
+        turns = []
     today = datetime.now(timezone.utc).date()
-    if store.record_question(user.id, today) > daily_questions:
+    if store.record_question(user.id, today) > limits.daily_questions:
         return _quota_error(
-            "quota_questions", questions_message(user, daily_questions), daily_questions)
-    sources = retrieve(body.question, body.doc_ids)
+            "quota_questions", questions_message(user, limits.daily_questions),
+            limits.daily_questions)
+    # a follow-up is searched as a standalone query, but only in the documents checked above
+    query = rewrite_question(body.question, turns) if turns else body.question
+    sources = retrieve(query, body.doc_ids)
     source_items = [
         {"n": i, "doc_name": s["doc_name"], "page": s["page"], "text": s["text"]}
         for i, s in enumerate(sources, start=1)
     ]
+    conversation_event = _sse("conversation", {"id": conversation_id, "title": title, "new": is_new})
+
+    def save(answer: str, model: dict | None) -> bool:
+        """Store the finished turn; called only after the whole answer has streamed."""
+        try:
+            conversations.save_turn(
+                user.id, conversation_id, is_new=is_new, title=title, doc_ids=list(body.doc_ids),
+                question=body.question, answer=answer, sources=source_items, model=model)
+        except Exception as e:
+            # ids and the class only: the message can carry the question or answer text
+            log.error("saving a turn of conversation %s failed: %s",
+                      conversation_id, type(e).__name__)
+            return False
+        return True
 
     if not sources:
         def no_sources():
+            yield conversation_event
             yield _sse("sources", source_items)
-            yield _sse("token", "I could not find anything relevant in the selected documents.")
+            yield _sse("token", NO_SOURCES_MESSAGE)
+            if not save(NO_SOURCES_MESSAGE, None):
+                yield _sse("error", NOT_SAVED_MESSAGE)
             yield _sse("done", "")
 
         return StreamingResponse(no_sources(), media_type="text/event-stream")
 
     try:
-        choice, tokens = stream_answer(body.question, sources)
+        choice, tokens = stream_answer(body.question, sources, history=build_history(turns))
     except ModelsUnavailable:
         # nothing was answered, so the question does not count against today's quota
         store.refund_question(user.id, today)
@@ -246,17 +289,27 @@ def chat(request: Request, body: ChatRequest, user: AuthUser = Depends(current_u
         store.refund_question(user.id, today)
         raise
 
+    model = {"name": choice.name, "fallback": choice.is_fallback}
+
     def events():
         try:
+            yield conversation_event
             yield _sse("sources", source_items)
-            yield _sse("model", {"name": choice.name, "fallback": choice.is_fallback})
+            yield _sse("model", model)
+            answer: list[str] = []
             try:
                 for token in tokens:
+                    answer.append(token)
                     yield _sse("token", token)
             except Exception as e:
                 # the message can carry request details: log the class only
                 log.error("answer stream failed: %s", type(e).__name__)
                 yield _sse("error", STOPPED_MESSAGE)
+            else:
+                # reached only when the stream finished without error; a client that went away
+                # raises GeneratorExit at a yield above and never gets here, so nothing is saved
+                if not save("".join(answer), model):
+                    yield _sse("error", NOT_SAVED_MESSAGE)
             yield _sse("done", "")
         finally:
             close = getattr(tokens, "close", None)
@@ -271,6 +324,11 @@ def eval_results():
     if not EVAL_RESULTS.exists():
         raise HTTPException(404, "No eval results yet")
     return json.loads(EVAL_RESULTS.read_text(encoding="utf-8"))
+
+
+def _chat_title(question: str) -> str:
+    """A new chat's title: the first question with whitespace collapsed, cut to 60 characters."""
+    return " ".join(question.split())[:TITLE_MAX_CHARS]
 
 
 def _quota_error(code: str, detail: str, limit: int) -> JSONResponse:
