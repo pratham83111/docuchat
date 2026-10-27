@@ -9,7 +9,7 @@ import psycopg
 import pytest
 from psycopg_pool import ConnectionPool
 
-from app import migrate, store
+from app import conversations, migrate, store
 from app.config import settings
 
 TODAY = date(2026, 10, 22)
@@ -140,3 +140,42 @@ def test_transfer_guest_data_moves_docs_and_merges_usage(db):
     assert usage == [("target", TODAY, 7)]
     assert owners == {"sample": "guest", "other": "someone-else"}
     assert sample_flag == (True,)
+
+
+def _chat(owner: str, conv_id: str) -> None:
+    conversations.save_turn(owner, conv_id, is_new=True, title=conv_id, doc_ids=[],
+                            question="q", answer="a", sources=[], model=None)
+
+
+def test_transfer_guest_data_moves_conversations(db):
+    _chat("guest", "g-chat-1")
+    _chat("guest", "g-chat-2")
+    _chat("target", "t-chat")
+    _chat("third", "x-chat")
+    store.add_document("g1", "G1.pdf", CHUNK, owner_id="guest")
+    store.add_document("t1", "T1.pdf", CHUNK, owner_id="target")
+    store.add_document("sample", "Sample.pdf", CHUNK, is_sample=True, owner_id="guest")
+    for _ in range(2):
+        store.record_question("guest", TODAY)
+    store.record_question("target", TODAY)
+
+    with psycopg.connect(db) as conn:
+        conn.execute("SELECT transfer_guest_data(%s, %s)", ("guest", "target"))
+        conn.commit()
+
+    assert conversations.count_conversations("target") == 3
+    assert conversations.count_conversations("guest") == 0
+    assert conversations.count_conversations("third") == 1
+    assert {c["id"] for c in conversations.list_conversations("target")} == {
+        "g-chat-1", "g-chat-2", "t-chat"}
+    assert len(conversations.get_conversation("target", "g-chat-1")["messages"]) == 2
+    # documents and usage behave exactly as before
+    assert store.count_owned_documents("target") == 2
+    assert store.count_owned_documents("guest") == 0
+    with psycopg.connect(db) as conn:
+        usage = conn.execute(
+            "SELECT user_id, day, questions FROM usage_daily ORDER BY user_id").fetchall()
+        sample_owner = conn.execute(
+            "SELECT owner_id FROM documents WHERE id = 'sample'").fetchone()
+    assert usage == [("target", TODAY, 3)]
+    assert sample_owner == ("guest",)

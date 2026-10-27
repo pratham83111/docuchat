@@ -14,10 +14,9 @@ from app.jobs import Job
 CHUNKS = [(1, "first chunk", [0.1] * 384), (2, "second chunk", [0.2] * 384)]
 
 
-def test_ingest_jobs_migration_is_newest_and_loads():
-    versions = [m.version for m in migrate.load_migrations()]
-    assert versions[-1] == "0005_ingest_jobs"
-    sql = migrate.load_migrations()[-1].sql
+def test_ingest_jobs_migration_loads():
+    by_version = {m.version: m for m in migrate.load_migrations()}
+    sql = by_version["0005_ingest_jobs"].sql
     assert "CREATE TABLE IF NOT EXISTS ingest_jobs" in sql
     assert "ADD COLUMN IF NOT EXISTS storage_key" in sql
 
