@@ -215,7 +215,8 @@ Frontend (`frontend/.env.local`):
 - When the main model is busy, a backup model may answer instead. It can answer slightly differently, and its answers are not covered by the evaluation; the chat says when a backup model answered. If every model is unavailable, the question is not counted against the daily limit.
 - A follow-up question costs one extra small model call, to rewrite it as a standalone search query. That call does not count toward the daily question limit. If it fails, the follow-up is searched as typed.
 - Deleting a document does not delete old chats. They keep the passages they were answered from, so their citations still open, but the document can no longer be selected for new questions.
-- The chat list shows the 50 most recent chats.
+- The chat list shows the 200 most recent chats. A guest's chats move to the account on sign-in, so an account can briefly hold more than 100 chats; new chats are blocked until some are deleted.
+- A turn is saved only when its answer finishes. If you close the page mid-answer, that turn is lost, but the question still counts toward the daily limit.
 - Chats cannot be searched, shared or exported.
 - Only three sample papers are included.
 - The evaluation is 30 hand-written questions, so small differences between runs are noise.

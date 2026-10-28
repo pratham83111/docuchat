@@ -492,3 +492,15 @@ def test_chat_rejects_a_blank_question_before_anything_is_counted(client, monkey
     response = client.post("/chat", json={**BODY, "question": question})
 
     assert response.status_code == 422
+
+
+def test_chat_refunds_when_retrieval_fails(client, monkeypatch):
+    refunds = []
+    monkeypatch.setattr(store, "record_question", lambda user_id, day: 1)
+    monkeypatch.setattr(store, "refund_question", lambda user_id, day: refunds.append(day))
+    monkeypatch.setattr(main, "retrieve", fail)
+
+    with pytest.raises(AssertionError):
+        client.post("/chat", json=BODY)
+
+    assert len(refunds) == 1

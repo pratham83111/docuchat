@@ -16,7 +16,7 @@ def count_conversations(owner_id: str) -> int:
     return row[0]
 
 
-def list_conversations(owner_id: str, limit: int = 50) -> list[dict]:
+def list_conversations(owner_id: str, limit: int = 200) -> list[dict]:
     """The owner's conversations, most recently updated first."""
     with store.pool().connection() as conn:
         rows = conn.execute(

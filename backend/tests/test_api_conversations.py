@@ -37,7 +37,7 @@ def fake(monkeypatch):
     """Only ("user-1", "c1") exists; every other owner or id behaves as missing."""
     state = {"listed": [], "renamed": [], "deleted": []}
 
-    def list_conversations(owner_id, limit=50):
+    def list_conversations(owner_id, limit=200):
         state["listed"].append(owner_id)
         if owner_id != "user-1":
             return []

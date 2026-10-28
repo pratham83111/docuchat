@@ -253,8 +253,13 @@ def chat(request: Request, body: ChatRequest, user: AuthUser = Depends(current_u
             "quota_questions", questions_message(user, limits.daily_questions),
             limits.daily_questions)
     # a follow-up is searched as a standalone query, but only in the documents checked above
-    query = rewrite_question(body.question, turns) if turns else body.question
-    sources = retrieve(query, body.doc_ids)
+    try:
+        query = rewrite_question(body.question, turns) if turns else body.question
+        sources = retrieve(query, body.doc_ids)
+    except Exception:
+        # nothing was answered, so a failed search must not use up the user's quota
+        store.refund_question(user.id, today)
+        raise
     source_items = [
         {"n": i, "doc_name": s["doc_name"], "page": s["page"], "text": s["text"]}
         for i, s in enumerate(sources, start=1)
