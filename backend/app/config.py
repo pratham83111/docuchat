@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     guest_daily_questions: int = 20
     user_max_documents: int = 20
     user_daily_questions: int = 100
+    # saved chat history per user id
+    guest_max_conversations: int = 10
+    user_max_conversations: int = 100
+    max_conversation_messages: int = 40
     # S3-compatible storage for original PDFs; empty means disabled
     storage_endpoint: str = ""
     storage_region: str = ""

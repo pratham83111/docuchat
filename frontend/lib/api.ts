@@ -13,6 +13,16 @@ export type Doc = {
 export type ModelInfo = { name: string; fallback: boolean };
 export type Source = { n: number; doc_name: string; page: number; text: string };
 
+export type ConversationSummary = { id: string; title: string; updated_at: string; doc_ids: string[] };
+export type ConversationMessage = {
+  role: "user" | "assistant";
+  content: string;
+  sources: Source[] | null;
+  model: ModelInfo | null;
+};
+export type ConversationDetail = { id: string; title: string; doc_ids: string[]; messages: ConversationMessage[] };
+export type ConversationInfo = { id: string; title: string; new: boolean };
+
 export type EvalResults = {
   n_questions: number;
   retrieval: { k: number; hit_rate: number; mrr: number };
@@ -76,6 +86,34 @@ export async function deleteDoc(id: string): Promise<void> {
   if (!res.ok) throw new Error(await errorMessage(res));
 }
 
+export async function listConversations(): Promise<ConversationSummary[]> {
+  const res = await apiFetch("/conversations");
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return res.json();
+}
+
+export async function getConversation(id: string): Promise<ConversationDetail> {
+  const res = await apiFetch(`/conversations/${encodeURIComponent(id)}`);
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return res.json();
+}
+
+export async function renameConversation(id: string, title: string): Promise<void> {
+  const res = await apiFetch(`/conversations/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title }),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res));
+}
+
+// Resolves on 204, and on 404 (already removed).
+export async function deleteConversation(id: string): Promise<void> {
+  const res = await apiFetch(`/conversations/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (res.status === 404) return;
+  if (!res.ok) throw new Error(await errorMessage(res));
+}
+
 export async function getEval(): Promise<EvalResults | null> {
   const res = await fetch(`${API_URL}/eval`);
   if (res.status === 404) return null;
@@ -84,6 +122,7 @@ export async function getEval(): Promise<EvalResults | null> {
 }
 
 type ChatHandlers = {
+  onConversation: (info: ConversationInfo) => void;
   onSources: (sources: Source[]) => void;
   onModel: (info: ModelInfo) => void;
   onToken: (token: string) => void;
@@ -93,13 +132,17 @@ type ChatHandlers = {
 export async function streamChat(
   question: string,
   docIds: string[],
-  { onSources, onModel, onToken }: ChatHandlers,
-  signal?: AbortSignal,
+  { onConversation, onSources, onModel, onToken }: ChatHandlers,
+  { signal, conversationId }: { signal?: AbortSignal; conversationId?: string | null } = {},
 ): Promise<void> {
   const res = await apiFetch("/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, doc_ids: docIds }),
+    body: JSON.stringify({
+      question,
+      doc_ids: docIds,
+      ...(conversationId ? { conversation_id: conversationId } : {}),
+    }),
     signal,
   });
   if (!res.ok || !res.body) throw new Error(await errorMessage(res));
@@ -117,7 +160,8 @@ export async function streamChat(
       const event = /^event: (.*)$/m.exec(raw)?.[1];
       const data = /^data: (.*)$/m.exec(raw)?.[1];
       if (!event || data === undefined) continue;
-      if (event === "sources") onSources(JSON.parse(data));
+      if (event === "conversation") onConversation(JSON.parse(data));
+      else if (event === "sources") onSources(JSON.parse(data));
       else if (event === "model") onModel(JSON.parse(data));
       else if (event === "token") onToken(JSON.parse(data));
       else if (event === "error") throw new Error(JSON.parse(data));

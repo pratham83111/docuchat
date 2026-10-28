@@ -39,3 +39,9 @@ export function nextSelection(
   const kept = prev.filter((id) => ready.has(id));
   return { selected: [...kept, ...arrived.filter((id) => !kept.includes(id))], awaiting: next };
 }
+
+// Ids of the documents that still exist and are ready, in the order of `ids`.
+export function restoreSelection(docs: Doc[], ids: string[]): string[] {
+  const ready = new Set(docs.filter(isReady).map((d) => d.id));
+  return ids.filter((id) => ready.has(id));
+}
