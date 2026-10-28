@@ -84,6 +84,21 @@ The worker runs whenever storage is configured; set `WORKER_ENABLED=false` to tu
 
 Each of your documents has a "Remove" button in the document list, with a confirmation before anything is deleted. Only documents that are ready or failed can be removed; one that is still processing cannot (the API answers 409). The sample papers cannot be removed. Removing a document deletes its passages, its processing job and the stored original PDF in the bucket, and frees its place in your document limit if it was a ready document. If the stored file cannot be deleted right after the document is removed, the database entry is already gone and the orphaned file is only logged for later cleanup.
 
+### Chats
+
+Every question and answer is saved, per user, as a chat. The "Chats" list on the left shows your chats, newest first. A new chat is titled with its first question, cut to 60 characters. Opening a saved chat brings back its questions and answers, the passages each answer cited, and the documents that were selected. Only you can see your chats; another user's chat looks the same as one that does not exist.
+
+Follow-up questions are understood in context. With each new question, the last three turns of the chat go to the model. Before searching, the model also rewrites a follow-up such as "And what about its feed-forward size?" into a standalone search query. The search still looks only in the documents you selected.
+
+Chats can be renamed (up to 80 characters) and deleted. Deleting a chat removes all its messages. "New chat" starts an empty chat; a chat is saved only once its first answer is complete. A guest who signs in keeps their chats, along with their documents and question counts.
+
+| | Chats | Messages per chat |
+| --- | --- | --- |
+| Guest | 10 | 40 |
+| Signed in | 100 | 40 |
+
+A message is one question or one answer, so a chat holds 20 questions. When a chat is full, start a new one. When you reach the chat limit, delete a chat to start another. These limits are backend settings (`GUEST_MAX_CONVERSATIONS`, `USER_MAX_CONVERSATIONS`, `MAX_CONVERSATION_MESSAGES`).
+
 ### Run with Docker
 
 With Docker installed, this starts Postgres with pgvector (published on port 5433) and the API (on http://localhost:8000) in one command. Values from `backend/.env` are used if the file exists, except `DATABASE_URL` and the `AUTH_*` settings, which compose sets itself. The frontend still runs on the host, so the container fetches its public keys from `host.docker.internal:3000`.
@@ -163,6 +178,8 @@ Backend (`backend/.env`, never commit it):
 | `AUTH_AUDIENCE` | Expected token audience. Must equal the frontend's `BETTER_AUTH_URL` exactly. |
 | `GUEST_MAX_DOCUMENTS`, `GUEST_DAILY_QUESTIONS` | Guest limits. Optional; default 3 and 20. |
 | `USER_MAX_DOCUMENTS`, `USER_DAILY_QUESTIONS` | Signed-in limits. Optional; default 20 and 100. |
+| `GUEST_MAX_CONVERSATIONS`, `USER_MAX_CONVERSATIONS` | Most saved chats per guest and per signed-in user. Optional; default 10 and 100. |
+| `MAX_CONVERSATION_MESSAGES` | Most messages (questions plus answers) in one chat. Optional; default 40. |
 
 Frontend (`frontend/.env.local`):
 
@@ -196,6 +213,10 @@ Frontend (`frontend/.env.local`):
 - Free-tier rate limits apply: besides the quotas above, the API limits each user to 10 uploads per hour and 10 questions per minute, and Groq's own free-tier limits apply on top.
 - Guest sessions are not limited per client. Anyone can create new guest sessions to get fresh quotas, and guests who stay inactive past the session lifetime leave their documents unreachable. Before the app is deployed publicly, add rate limiting on sign-in and an IP-based limit on the API, plus a cleanup job for old guests.
 - When the main model is busy, a backup model may answer instead. It can answer slightly differently, and its answers are not covered by the evaluation; the chat says when a backup model answered. If every model is unavailable, the question is not counted against the daily limit.
+- A follow-up question costs one extra small model call, to rewrite it as a standalone search query. That call does not count toward the daily question limit. If it fails, the follow-up is searched as typed.
+- Deleting a document does not delete old chats. They keep the passages they were answered from, so their citations still open, but the document can no longer be selected for new questions.
+- The chat list shows the 50 most recent chats.
+- Chats cannot be searched, shared or exported.
 - Only three sample papers are included.
 - The evaluation is 30 hand-written questions, so small differences between runs are noise.
 - Refusals are detected by phrase matching, so an unusual wording of "I don't know" can be missed.
