@@ -1,0 +1,991 @@
+{
+  "answer_model": "openai/gpt-oss-120b",
+  "judge_model": "qwen/qwen3.8-27b",
+  "generated_at": "2026-10-26T04:59:57+00:00",
+  "questions": [
+    {
+      "id": "att-01",
+      "doc_id": "sample-attention",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-attention",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 8
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 10
+        }
+      ],
+      "answer": "All sub\u2011layers and the embedding layers produce outputs of dimension\u202fd\u208dmodel\u208e\u202f=\u202f512\u202f[1]",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "att-02",
+      "doc_id": "sample-attention",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-attention",
+          "page": 4
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 5
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 3
+        }
+      ],
+      "answer": "The Transformer divides each query\u2011key dot product by\u202f\u221ad\u2096 so that the values fed to the softmax do not become excessively large when the key dimension is big.  Without this scaling, the dot products grow in magnitude with\u202fd\u2096, which can push the softmax into regions where its gradients are extremely small and hurt learning.  Scaling by\u202f1/\u221ad\u2096 counteracts this effect and keeps the softmax\u2019s input in a range that yields stable gradients\u30101\u2020L9-L14\u3011\u30101\u2020L15-L19\u3011",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "att-03",
+      "doc_id": "sample-attention",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-attention",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 1
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 5
+        }
+      ],
+      "answer": "The base Transformer translation model uses eight attention heads, and each head has a key dimension\u202fdk\u202f=\u202f64 and a value dimension\u202fdv\u202f=\u202f64\u30101\u2020L1-L7\u3011\u30105\u2020L1-L4\u3011",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "att-04",
+      "doc_id": "sample-attention",
+      "rr": 0.3333333333333333,
+      "retrieved": [
+        {
+          "doc_id": "sample-attention",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 1
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 2
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 8
+        }
+      ],
+      "answer": "The base Transformer translation model uses a position\u2011wise feed\u2011forward network with a hidden (inner) size of 2048\u202funits\u30103\u3011.",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "att-05",
+      "doc_id": "sample-attention",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-attention",
+          "page": 6
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 8
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 3
+        }
+      ],
+      "answer": "The authors selected sinusoidal positional encodings because they believed the fixed sine\u2011cosine functions would make it easy for the model to represent relative positions\u2014any offset can be expressed as a linear function of the encodings\u2014and because such a formulation can generalize to sequence lengths longer than those seen during training. Although experiments showed that learned positional embeddings gave nearly the same BLEU and perplexity results, the sinusoidal version was preferred for its potential to extrapolate to longer sequences.\u202f[1][2]",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "att-06",
+      "doc_id": "sample-attention",
+      "rr": 0.2,
+      "retrieved": [
+        {
+          "doc_id": "sample-attention",
+          "page": 10
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 8
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 1
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 7
+        }
+      ],
+      "answer": "The Transformer translation experiments used the standard WMT\u202f2014 English\u2011German dataset, which contains roughly\u202f4.5\u202fmillion sentence pairs\u30105\u3011.",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "att-07",
+      "doc_id": "sample-attention",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-attention",
+          "page": 7
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 8
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 10
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 14
+        }
+      ],
+      "answer": "The Transformer varied its learning rate according to the schedule  \n\n\\( \\text{lrate}=d_{\\text{model}}^{-0.5}\\,\\min(\\text{step\\_num}^{-0.5},\\;\\text{step\\_num}\\times\\text{warmup\\_steps}^{-1.5})\\)  \n\nwhich means the rate rises linearly for the first\u202fwarmup_steps\u202ftraining steps and then decays proportionally to the inverse square root of the step number. The number of warm\u2011up steps used was 4000\u202f[1].",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "att-08",
+      "doc_id": "sample-attention",
+      "rr": 0.5,
+      "retrieved": [
+        {
+          "doc_id": "sample-attention",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 8
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 12
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 13
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 3
+        }
+      ],
+      "answer": "The authors retained label smoothing because, although it raises perplexity by making the model less certain, it leads to higher translation accuracy and BLEU scores, which are the primary performance metrics they care about [2].",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "att-09",
+      "doc_id": "sample-attention",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-attention",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 8
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 5
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 8
+        }
+      ],
+      "answer": "The experiments showed that using a single attention head reduced BLEU by about\u202f0.9 points compared to the best\u2011performing head configuration [1].",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "att-10",
+      "doc_id": "sample-attention",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-attention",
+          "page": 10
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 8
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 7
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 13
+        }
+      ],
+      "answer": "The 4\u2011layer Transformer achieved an F1 score of\u202f92.7 on WSJ Section\u202f23 when trained in the semi\u2011supervised setting [1].",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "rag-01",
+      "doc_id": "sample-rag",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-rag",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 7
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 17
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 4
+        }
+      ],
+      "answer": "The RAG\u2011Sequence model conditions the entire output on a single retrieved passage: the same document is used for every token in the generated sequence, and the model marginalizes over the top\u2011K retrieved documents only once to obtain the sequence probability\u202f[1].  \n\nIn contrast, the RAG\u2011Token model allows a different retrieved passage to be selected for each token. For every output token it computes a distribution that is summed over the top\u2011K documents, then marginalizes again for the next token, so the generator can draw content from multiple documents across the course of a single answer\u202f[1].",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "rag-02",
+      "doc_id": "sample-rag",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-rag",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 17
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 2
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 1
+        }
+      ],
+      "answer": "The generator component in RAG is the pre\u2011trained BART\u2011large model, which contains about 400\u202fmillion parameters\u30101\u3011.",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "rag-03",
+      "doc_id": "sample-rag",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-rag",
+          "page": 17
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 7
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 18
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 19
+        }
+      ],
+      "answer": "After compressing the Wikipedia document index with FAISS, the RAG index required about\u202f36\u202fGB of CPU memory. [1]",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "rag-04",
+      "doc_id": "sample-rag",
+      "rr": 0.5,
+      "retrieved": [
+        {
+          "doc_id": "sample-rag",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 4
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 17
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 7
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 3
+        }
+      ],
+      "answer": "The authors leave the document encoder (BERT\u202fd) and its index unchanged because updating the encoder during training would be expensive\u2014it would require repeatedly rebuilding the document index (as done in REALM pre\u2011training). Moreover, they found that this extra step is not needed to achieve strong results, so they only fine\u2011tune the query encoder (BERT\u202fq) and the BART generator while keeping the encoder and index fixed\u30102\u3011.",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "rag-05",
+      "doc_id": "sample-rag",
+      "rr": 0.2,
+      "retrieved": [
+        {
+          "doc_id": "sample-rag",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 17
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 10
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 7
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 4
+        }
+      ],
+      "answer": "I could not find the information about how Wikipedia was divided into retrievable passages for RAG, nor the total number of passages that resulted, in the provided documents.",
+      "refusal": true,
+      "verdict": null
+    },
+    {
+      "id": "rag-06",
+      "doc_id": "sample-rag",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-rag",
+          "page": 4
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 17
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 7
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 3
+        }
+      ],
+      "answer": "Fast Decoding simply assumes that any hypothesis\u202fy\u202fthat was not produced by the beam search for a particular retrieved document\u202fz\u1d62\u202fhas zero probability under that document, i.e.,\u202fp\u03b8(y\u202f|\u202fx,\u202fz\u1d62)\u202f\u2248\u202f0\u202fwhen\u202fy\u202fwas not generated in the beam for\u202fx,\u202fz\u1d62. By making this approximation it skips the extra forward\u2011pass computations that Thorough Decoding would perform for each missing document, thereby saving a large number of forward passes (and the associated compute) once the candidate set\u202fY\u202fhas been created\u30101\u3011.",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "rag-07",
+      "doc_id": "sample-rag",
+      "rr": 0.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-rag",
+          "page": 4
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 5
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 17
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 2
+        }
+      ],
+      "answer": "I could not find that information in the provided documents.",
+      "refusal": true,
+      "verdict": null
+    },
+    {
+      "id": "rag-08",
+      "doc_id": "sample-rag",
+      "rr": 0.3333333333333333,
+      "retrieved": [
+        {
+          "doc_id": "sample-rag",
+          "page": 8
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 5
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 7
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 18
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 7
+        }
+      ],
+      "answer": "RAG\u2019s top\u2011ranked retrieved document was a gold evidence article in 71\u202f% of cases on FEVER\u30105\u3011.",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "rag-09",
+      "doc_id": "sample-rag",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-rag",
+          "page": 7
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 5
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 19
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 17
+        }
+      ],
+      "answer": "BM25 outperformed the dense retriever on FEVER because the FEVER claims are heavily entity\u2011centric, making simple word\u2011overlap retrieval especially effective for this task\u30101\u3011.",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "rag-10",
+      "doc_id": "sample-rag",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-rag",
+          "page": 8
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 7
+        },
+        {
+          "doc_id": "sample-rag",
+          "page": 17
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 6
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 7
+        }
+      ],
+      "answer": "RAG achieved\u202f70\u202f% accuracy when it used the 2016 Wikipedia index to answer questions about 2016 world leaders. When the index and leader years were mismatched, performance dropped sharply: only\u202f12\u202f% accuracy with the 2018 index on 2016 leaders, and just\u202f4\u202f% accuracy with the 2016 index on 2018 leaders\u30101\u3011.",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "bert-01",
+      "doc_id": "sample-bert",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-bert",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 8
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 5
+        }
+      ],
+      "answer": "BERT\u2011Large has 24 Transformer layers, a hidden size of 1024, 16 self\u2011attention heads, and about 340\u202fmillion parameters in total\u30101\u3011\u30103\u3011",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "bert-02",
+      "doc_id": "sample-bert",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-bert",
+          "page": 4
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 13
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 12
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 4
+        }
+      ],
+      "answer": "When a token position is chosen for the masked\u2011LM prediction, BERT replaces the token 80\u202f% of the time with the special\u202f[MASK] token, 10\u202f% of the time with a random token, and 10\u202f% of the time leaves the original token unchanged\u202f[1][4]",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "bert-03",
+      "doc_id": "sample-bert",
+      "rr": 0.25,
+      "retrieved": [
+        {
+          "doc_id": "sample-bert",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 4
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 5
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 13
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 1
+        }
+      ],
+      "answer": "BERT was first trained on 128\u2011token sequences for the majority of its steps to make pre\u2011training faster and cheaper, since the self\u2011attention operation scales quadratically with sequence length. After most of the training was completed, the model was fine\u2011tuned on longer 512\u2011token sequences for the remaining steps so it could learn the positional embeddings for longer inputs. [4]",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "bert-04",
+      "doc_id": "sample-bert",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-bert",
+          "page": 4
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 1
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 5
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 13
+        }
+      ],
+      "answer": "For each pre\u2011training example BERT samples two text spans from the corpus and treats them as \u201csentence\u202fA\u201d and \u201csentence\u202fB\u201d. The first span is given the A segment embedding and the second the B embedding. In half of the examples the B span is the actual next span that follows A in the original text; in the other half B is a randomly chosen span, creating a \u201cnot\u2011next\u201d pair. The two spans are sampled so that their combined length does not exceed 512 tokens. [5]",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "bert-05",
+      "doc_id": "sample-bert",
+      "rr": 0.5,
+      "retrieved": [
+        {
+          "doc_id": "sample-bert",
+          "page": 1
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 5
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 4
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 13
+        }
+      ],
+      "answer": "BERT was pre\u2011trained on two large text corpora: the BooksCorpus, which contains about\u202f800\u202fmillion words, and the English Wikipedia, which provides roughly\u202f2,500\u202fmillion words\u202f[2]",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "bert-06",
+      "doc_id": "sample-bert",
+      "rr": 0.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-bert",
+          "page": 5
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 8
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 14
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 7
+        }
+      ],
+      "answer": "The authors ran multiple fine\u2011tuning attempts and reported the average development\u2011set accuracy across those runs\u2014specifically, they averaged the results of five random restarts when evaluating BERT\u2011Large on GLUE tasks. This approach provides a more stable and reliable performance estimate by smoothing out the variability that can arise from any single fine\u2011tuning run. [3]",
+      "refusal": false,
+      "verdict": {
+        "faithful": false,
+        "relevant": false
+      }
+    },
+    {
+      "id": "bert-07",
+      "doc_id": "sample-bert",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-bert",
+          "page": 7
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 6
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 4
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 1
+        }
+      ],
+      "answer": "For SQuAD\u202f2.0, BERT handles unanswerable questions by treating them as having an answer span whose start and end both point to the special classification token\u202f[CLS]. The model\u2019s start\u2011vector\u202fS and end\u2011vector\u202fE are applied to the hidden state\u202fC of the\u202f[CLS] token, producing a \u201cno\u2011answer\u201d score (snull\u202f=\u202fS\u00b7C\u202f+\u202fE\u00b7C). This score is then compared with the scores of all other candidate spans to decide whether the question is unanswerable.\u202f[1]",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "bert-08",
+      "doc_id": "sample-bert",
+      "rr": 0.3333333333333333,
+      "retrieved": [
+        {
+          "doc_id": "sample-bert",
+          "page": 13
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 8
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 1
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 7
+        }
+      ],
+      "answer": "A left\u2011to\u2011right\u2011only model lacks any right\u2011hand context for each token, so its hidden states cannot incorporate information from words that follow the token. Because SQuAD requires predicting answer spans based on the full surrounding context, the absence of right\u2011side context makes token\u2011level predictions much weaker, leading to poor performance on SQuAD.\u202f[3]",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "bert-09",
+      "doc_id": "sample-bert",
+      "rr": 1.0,
+      "retrieved": [
+        {
+          "doc_id": "sample-bert",
+          "page": 9
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 3
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 14
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 8
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 7
+        }
+      ],
+      "answer": "The feature\u2011based experiment that performed best was the **\u201cConcat\u202fLast\u202fFour\u202fHidden\u201d** representation, which achieved a development F1 of\u202f96.1\u202fon CoNLL\u20112003 NER\u202f[1].\u202fWhen the entire BERT model is fine\u2011tuned (BERT\u2011BASE), the development F1 is\u202f96.4\u202f[1], so the best feature\u2011based method falls about **0.3\u202fF1 points** short of full fine\u2011tuning.",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": true
+      }
+    },
+    {
+      "id": "bert-10",
+      "doc_id": "sample-bert",
+      "rr": 0.25,
+      "retrieved": [
+        {
+          "doc_id": "sample-bert",
+          "page": 14
+        },
+        {
+          "doc_id": "sample-attention",
+          "page": 7
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 8
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 13
+        },
+        {
+          "doc_id": "sample-bert",
+          "page": 3
+        }
+      ],
+      "answer": "BERT was pre\u2011trained for **1\u202fmillion training steps** using a **batch size of 128\u202f000 words**\u30101\u3011.  \nThe provided documents do not give the number of epochs that correspond to this pre\u2011training schedule, so that information cannot be extracted from the passages.",
+      "refusal": false,
+      "verdict": {
+        "faithful": true,
+        "relevant": false
+      }
+    }
+  ]
+}

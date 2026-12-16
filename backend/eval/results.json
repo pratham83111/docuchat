@@ -2,8 +2,8 @@
   "n_questions": 30,
   "retrieval": {
     "k": 5,
-    "hit_rate": 0.9,
-    "mrr": 0.6755555555555556
+    "hit_rate": 0.9333333333333333,
+    "mrr": 0.7133333333333333
   },
   "answers": {
     "faithfulness": 0.9642857142857143,
@@ -14,5 +14,5 @@
   },
   "answer_model": "openai/gpt-oss-120b",
   "judge_model": "qwen/qwen3.8-27b",
-  "generated_at": "2026-10-22T07:35:12+00:00"
+  "generated_at": "2026-10-26T04:59:57+00:00"
 }
