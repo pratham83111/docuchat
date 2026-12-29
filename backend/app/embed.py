@@ -11,7 +11,7 @@ def _model() -> TextEmbedding:
 
 
 def embed_texts(texts: list[str]) -> list[list[float]]:
-    return [v.tolist() for v in _model().embed(texts)]
+    return [v.tolist() for v in _model().embed(texts, batch_size=2)]
 
 
 def embed_query(query: str) -> list[float]:
